@@ -125,7 +125,7 @@ function UnbelievableApp() {
               <div className="space-y-6 lg:col-span-7">
                 <span className="inline-flex items-center gap-2 border border-neutral-900 px-2.5 py-1 font-mono text-xs font-bold">
                   <span className="h-2 w-2 bg-red-600" />
-                  YOUTUBE PERSONALITY TEST · 9 SCENARIOS
+                  YOUTUBE PERSONALITY TEST · 12 STATEMENTS
                 </span>
                 <h1 className="text-4xl font-black leading-[1.18] tracking-tight sm:text-5xl">
                   내가 아는 나와<br />
@@ -141,7 +141,7 @@ function UnbelievableApp() {
                     onClick={() => setPage("survey")}
                     className="border border-neutral-900 bg-neutral-900 px-7 py-4 text-sm font-black text-white hover:bg-neutral-800 transition"
                   >
-                    유튜브 성향 테스트 시작하기 (9문항) →
+                    유튜브 성향 테스트 시작하기 (12문항) →
                   </button>
                   <span className="font-mono text-xs text-neutral-500">약 1분 소요 · 회원가입 없음</span>
                 </div>
@@ -174,7 +174,7 @@ function UnbelievableApp() {
                     </div>
                   </div>
                   <p className="mt-4 text-xs text-neutral-600">
-                    "먼저 9문항 테스트로 내 유형을 찾고, Google 로그인으로 실제 기록을 팩트체크해 보세요."
+                    "먼저 12문항 테스트로 내 유형을 찾고, Google 로그인으로 실제 기록을 팩트체크해 보세요."
                   </p>
                 </div>
               </div>
@@ -183,8 +183,8 @@ function UnbelievableApp() {
             <div className="grid divide-y divide-neutral-200 border-t border-neutral-200 md:grid-cols-3 md:divide-x md:divide-y-0">
               <div className="py-6 md:pr-6">
                 <span className="font-mono text-xs font-bold text-red-600">STEP 01 · 1분</span>
-                <p className="mt-1 font-bold">9가지 현실 상황극 테스트</p>
-                <p className="mt-1 text-xs text-neutral-600">중립 회피 없는 4지선다로 내 취향·호흡·주도권을 가려냅니다.</p>
+                <p className="mt-1 font-bold">12개 6단계 동의 척도 테스트</p>
+                <p className="mt-1 text-xs text-neutral-600">MBTI처럼 6단계 강도로 내 취향·호흡·주도권을 정밀 측정합니다.</p>
               </div>
               <div className="py-6 md:px-6">
                 <span className="font-mono text-xs font-bold">STEP 02 · 즉시</span>
@@ -238,7 +238,7 @@ function UnbelievableApp() {
                       TYPE : {persona.code}
                     </span>
                     <span className="border border-red-500 bg-red-600/20 px-2.5 py-1 font-bold text-red-400">
-                      {factCheck ? "실제 데이터 팩트체크 반영" : "9문항 성향 테스트 결과"}
+                      {factCheck ? "실제 데이터 팩트체크 반영" : "12문항 성향 테스트 결과"}
                     </span>
                     {factCheck?.rhythm.badges.map((b) => (
                       <span key={b} className="border border-neutral-600 px-2.5 py-1 font-bold text-neutral-200">
@@ -399,7 +399,17 @@ function UnbelievableApp() {
 
               {factCheck && (
                 <div className="mt-6 space-y-6 border-t border-neutral-300 pt-6">
-                  <p className="font-mono text-xs font-bold text-neutral-700">{factCheck.sourceLabel}</p>
+                  <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
+                      <span className="font-mono text-xs font-bold text-red-600">INSIGHT SUMMARY · 그래서 이게 무슨 뜻인가요?</span>
+                      <span className="font-mono text-xs font-bold text-neutral-500">{factCheck.sourceLabel}</span>
+                    </div>
+                    <div className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-800">
+                      <p><strong className="font-bold text-neutral-950">1. 무엇을 분석했나요?</strong> {factCheck.summaryTakeaway.whatAnalyzed}</p>
+                      <p><strong className="font-bold text-neutral-950">2. 내 알고리즘 상태는?</strong> {factCheck.summaryTakeaway.soWhat}</p>
+                      <p className="border-t border-neutral-200 pt-3"><strong className="font-bold text-red-600">3. 이렇게 활용해 보세요:</strong> {factCheck.summaryTakeaway.nextAction}</p>
+                    </div>
+                  </div>
 
                   {/* 최다 방문 채널 / 최애 크리에이터 / 주요 관심사 */}
                   <div className="grid gap-4 md:grid-cols-3">

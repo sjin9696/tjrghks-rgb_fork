@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export interface SurveyScores {
   concentration: number;
@@ -8,106 +8,96 @@ export interface SurveyScores {
   intent: number;
 }
 
-const QUESTIONS = [
+interface StatementItem {
+  axis: keyof SurveyScores;
+  axisName: string;
+  statement: string;
+  reverse: boolean;
+}
+
+const STATEMENTS: StatementItem[] = [
   {
-    axis: "concentration" as const,
+    axis: "concentration",
     axisName: "AXIS 01 · 취향 편식도",
-    title: "밥 먹을 때 틀어놓을 '밥친구 영상'이 당장 안 보일 때 나는?",
-    options: [
-      { label: "홈 화면 맨 위에 뜬 전혀 처음 보는 채널 영상이라도 일단 튼다", score: 15 },
-      { label: "적당히 볼만해 보이는 새로운 주제를 골라 틀어본다", score: 38 },
-      { label: "구독 탭을 뒤져서라도 익숙한 유튜버의 안 본 영상을 찾아낸다", score: 62 },
-      { label: "새 영상이 없으면 아예 예전에 재밌게 봤던 최애 영상을 또 튼다", score: 85 },
-    ],
+    statement: "밥 먹을 때 볼 새 영상이 없으면 예전에 재밌게 봤던 최애 영상을 또 튼다.",
+    reverse: false,
   },
   {
-    axis: "concentration" as const,
+    axis: "concentration",
     axisName: "AXIS 01 · 취향 편식도",
-    title: "알고리즘이 갑자기 내 취향이 아닌 이상한 분야 영상을 띄우기 시작했다!",
-    options: [
-      { label: "오히려 좋아! 신기해서 구경하다가 새로운 세계에 입덕하기도 한다", score: 15 },
-      { label: "제목이 재밌으면 한두 개쯤은 눌러보고 넘어간다", score: 38 },
-      { label: "무시하고 스크롤을 내려서 원래 내가 보던 분야만 골라 본다", score: 62 },
-      { label: "내 알고리즘 오염된다고 점 세 개 눌러서 '관심 없음' 처리한다", score: 85 },
-    ],
+    statement: "알고리즘이 평소와 전혀 다른 낯선 분야 영상을 띄우면 호기심이 생겨 눌러본다.",
+    reverse: true,
   },
   {
-    axis: "concentration" as const,
+    axis: "concentration",
     axisName: "AXIS 01 · 취향 편식도",
-    title: "최근 2주간 내 시청 기록을 쭉 훑어보면 어떤 모습일까?",
-    options: [
-      { label: "시사·예능·과학·동물·브이로그 등 정체성을 알 수 없는 잡탕이다", score: 15 },
-      { label: "여러 분야가 섞여 있지만 요즘 꽂힌 주제 2~3개가 조금 더 많다", score: 38 },
-      { label: "대부분 비슷한 결의 채널들이고 가끔 딴 길로 새는 정도다", score: 62 },
-      { label: "누가 봐도 '이 사람 딱 이 분야만 파네' 싶을 만큼 한 색깔이다", score: 85 },
-    ],
+    statement: "내 알고리즘 피드가 망가질까 봐 관심 없는 주제는 '관심 없음'으로 정리한다.",
+    reverse: false,
   },
   {
-    axis: "depth" as const,
+    axis: "concentration",
+    axisName: "AXIS 01 · 취향 편식도",
+    statement: "최근 2주간 내 시청 기록을 보면 시사·예능·동물·IT 등 온갖 분야가 다 섞여 있다.",
+    reverse: true,
+  },
+  {
+    axis: "depth",
     axisName: "AXIS 02 · 시청 호흡",
-    title: "궁금한 영화/사건에 대해 '3분 핵심 요약'과 '45분 심층 해설'이 나란히 떴다.",
-    options: [
-      { label: "당연히 3분 요약(또는 1분 쇼츠)으로 핵심만 먹고 빠르게 빠진다", score: 15 },
-      { label: "일단 3분 요약을 보고, 진짜 궁금할 때만 긴 영상을 본다", score: 38 },
-      { label: "요약본은 감질나서 45분 심층 해설을 1.5배속으로라도 본다", score: 62 },
-      { label: "짧은 요약은 성에 안 찬다. 45분 풀버전을 정속으로 끝까지 판다", score: 85 },
-    ],
+    statement: "같은 내용이라면 '3분 핵심 요약'보다 '45분 심층 해설 풀버전'이 더 끌린다.",
+    reverse: false,
   },
   {
-    axis: "depth" as const,
+    axis: "depth",
     axisName: "AXIS 02 · 시청 호흡",
-    title: "새벽 1시, 잠들기 직전 침대에 누워 유튜브를 켰을 때 내 손가락은?",
-    options: [
-      { label: "쇼츠 탭에서 엄지가 멈추질 않아 1시간째 위아래로 넘기고 있다", score: 15 },
-      { label: "쇼츠 몇 개 넘기다가 알고리즘이 준 5~10분짜리 클립을 본다", score: 38 },
-      { label: "20분 이상 긴 영상 하나를 골라서 백색소음처럼 틀어놓는다", score: 62 },
-      { label: "1시간짜리 팟캐스트·게임 실황·다큐멘터리를 진득하게 정주행한다", score: 85 },
-    ],
+    statement: "잠들기 전 침대에서 쇼츠를 넘기다 보면 어느새 30분 이상 훌쩍 지나가 있다.",
+    reverse: true,
   },
   {
-    axis: "depth" as const,
+    axis: "depth",
     axisName: "AXIS 02 · 시청 호흡",
-    title: "영상 인트로가 지루하게 15초 이상 끌릴 때 나의 참을성 한계는?",
-    options: [
-      { label: "5초도 못 기다리고 바로 뒤로 가기 눌러서 다른 쇼츠로 간다", score: 15 },
-      { label: "손가락으로 10초씩 연타 스킵해서 본론 나올 때까지 넘긴다", score: 38 },
-      { label: "배속(1.5배)을 걸어서 인트로를 빠르게 통과한 뒤 본론을 본다", score: 62 },
-      { label: "빌드업이겠거니 하고 스킵 없이 처음부터 끝까지 차분히 본다", score: 85 },
-    ],
+    statement: "영상 초반 10초가 조금 지루해도 뒤에 나올 본론을 기다리며 끝까지 보는 편이다.",
+    reverse: false,
   },
   {
-    axis: "intent" as const,
-    axisName: "AXIS 03 · 시청 주도권",
-    title: "원래 '파스타 레시피'를 찾으려고 유튜브를 켰다. 20분 뒤 내 화면은?",
-    options: [
-      { label: "레시피는 까먹고 전혀 상관없는 강아지·예능 추천 영상을 5개째 보는 중", score: 15 },
-      { label: "레시피는 대충 찾았는데 밑에 뜬 먹방 추천을 타고 딴 길로 샜다", score: 38 },
-      { label: "레시피 영상 2~3개 비교해 보고 관련 요리 팁 하나 정도 더 봤다", score: 62 },
-      { label: "필요한 레시피 부분만 딱 확인하고 미련 없이 유튜브 앱을 껐다", score: 85 },
-    ],
+    axis: "depth",
+    axisName: "AXIS 02 · 시청 호흡",
+    statement: "긴 영상은 주로 1.5배속 이상으로 빠르게 훑거나 핵심 구간만 건너뛰며 본다.",
+    reverse: true,
   },
   {
-    axis: "intent" as const,
+    axis: "intent",
     axisName: "AXIS 03 · 시청 주도권",
-    title: "유튜브 앱을 실행한 직후, 첫 3초 안에 내 손이 가장 먼저 가는 곳은?",
-    options: [
-      { label: "홈 피드 첫 화면에 알고리즘이 대령한 썸네일 바로 클릭", score: 15 },
-      { label: "일단 아래 쇼츠 탭부터 눌러서 오늘 뭐가 뜨나 구경", score: 38 },
-      { label: "구독 탭으로 이동해서 내가 팔로우한 채널 새 영상부터 확인", score: 62 },
-      { label: "상단 돋보기(검색창)를 눌러 내가 보고 싶은 키워드 직접 입력", score: 85 },
-    ],
+    statement: "유튜브 앱을 켜자마자 홈 피드보다 상단 검색창(돋보기)에 먼저 손이 간다.",
+    reverse: false,
   },
   {
-    axis: "intent" as const,
+    axis: "intent",
     axisName: "AXIS 03 · 시청 주도권",
-    title: "남들이 다 본다는 화제의 영상, 나도 찾아보게 될까?",
-    options: [
-      { label: "알고리즘이 내 홈 화면에 띄워주면 보고, 안 뜨면 안 본다", score: 15 },
-      { label: "실시간 인기 탭이나 추천에 여러 번 보이면 그제야 눌러본다", score: 38 },
-      { label: "친구들이 얘기하면 궁금해서 검색창에 쳐서라도 확인해 본다", score: 62 },
-      { label: "유행과 상관없이 내가 필요한 정보와 취향만 직접 검색해서 본다", score: 85 },
-    ],
+    statement: "정보를 찾으려고 유튜브를 켰다가도 20분 뒤엔 추천 영상을 타고 딴짓을 하고 있다.",
+    reverse: true,
   },
+  {
+    axis: "intent",
+    axisName: "AXIS 03 · 시청 주도권",
+    statement: "원래 찾으려던 영상만 딱 보고 나면 다음 추천을 누르지 않고 바로 앱을 끈다.",
+    reverse: false,
+  },
+  {
+    axis: "intent",
+    axisName: "AXIS 03 · 시청 주도권",
+    statement: "나에게 유튜브는 필요한 걸 찾는 도구보다 알고리즘이 틀어주는 대로 쉬는 TV에 가깝다.",
+    reverse: true,
+  },
+];
+
+// 가운데(50점) 없는 6단계 강제 척도
+const SCALE_OPTIONS = [
+  { label: "전혀 아님", score: 10, size: "h-11 w-11 sm:h-12 sm:w-12" },
+  { label: "거의 안 그럼", score: 26, size: "h-9 w-9 sm:h-10 sm:w-10" },
+  { label: "약간 아닌 편", score: 42, size: "h-7 w-7 sm:h-8 sm:w-8" },
+  { label: "약간 그런 편", score: 58, size: "h-7 w-7 sm:h-8 sm:w-8" },
+  { label: "자주 그럼", score: 74, size: "h-9 w-9 sm:h-10 sm:w-10" },
+  { label: "완전 내 얘기", score: 90, size: "h-11 w-11 sm:h-12 sm:w-12" },
 ];
 
 export default function YoutubeMbtiSurvey({
@@ -116,23 +106,24 @@ export default function YoutubeMbtiSurvey({
   onComplete: (scores: SurveyScores) => void;
 }) {
   const [qIndex, setQIndex] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>(Array(QUESTIONS.length).fill(null));
+  const [answers, setAnswers] = useState<(number | null)[]>(Array(STATEMENTS.length).fill(null));
 
-  const q = QUESTIONS[qIndex];
-  const progressPct = Math.round(((qIndex + 1) / QUESTIONS.length) * 100);
+  const q = STATEMENTS[qIndex];
+  const progressPct = Math.round(((qIndex + 1) / STATEMENTS.length) * 100);
 
-  const handleSelect = (score: number) => {
+  const handleSelect = (rawScore: number) => {
+    const finalScore = q.reverse ? 100 - rawScore : rawScore;
     const next = [...answers];
-    next[qIndex] = score;
+    next[qIndex] = finalScore;
     setAnswers(next);
 
-    if (qIndex < QUESTIONS.length - 1) {
+    if (qIndex < STATEMENTS.length - 1) {
       setQIndex(qIndex + 1);
       return;
     }
 
     const sums: Record<keyof SurveyScores, number[]> = { concentration: [], depth: [], intent: [] };
-    QUESTIONS.forEach((item, idx) => {
+    STATEMENTS.forEach((item, idx) => {
       const val = next[idx];
       if (val !== null) sums[item.axis].push(val);
     });
@@ -144,42 +135,89 @@ export default function YoutubeMbtiSurvey({
     });
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (["1", "2", "3", "4", "5", "6"].includes(e.key)) {
+        const opt = SCALE_OPTIONS[Number(e.key) - 1];
+        if (opt) handleSelect(opt.score);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return (
-    <div className="mx-auto max-w-2xl border border-neutral-900 bg-white p-6 sm:p-8">
+    <div className="mx-auto max-w-2xl border-2 border-neutral-900 bg-white p-6 shadow-[4px_4px_0px_#111111] sm:p-10">
       <div className="mb-4 flex items-center justify-between border-b border-neutral-200 pb-3">
         <span className="font-mono text-xs font-bold text-red-600">{q.axisName}</span>
-        <span className="font-mono text-xs font-bold text-neutral-900">
-          {String(qIndex + 1).padStart(2, "0")} / 09
+        <span className="font-mono text-xs font-black text-neutral-900">
+          {String(qIndex + 1).padStart(2, "0")} / {STATEMENTS.length}
         </span>
       </div>
+
       <div className="h-1.5 w-full bg-neutral-200">
-        <div className="h-full bg-neutral-900 transition-all" style={{ width: `${progressPct}%` }} />
+        <div className="h-full bg-neutral-900 transition-all duration-300" style={{ width: `${progressPct}%` }} />
       </div>
 
-      <h2 className="mt-6 text-xl font-black leading-snug text-neutral-950 sm:text-2xl">{q.title}</h2>
-      <div className="mt-6 space-y-2.5">
-        {q.options.map((opt, idx) => (
-          <button
-            key={opt.label}
-            type="button"
-            onClick={() => handleSelect(opt.score)}
-            className="flex w-full items-center justify-between border border-neutral-900 bg-white px-4 py-3.5 text-left text-sm font-bold text-neutral-900 hover:bg-neutral-900 hover:text-white transition"
-          >
-            <span>{opt.label}</span>
-            <span className="ml-3 font-mono text-xs opacity-60">{idx + 1}</span>
-          </button>
-        ))}
+      <div className="my-10 min-h-[110px]">
+        <h2 className="text-xl font-black leading-snug text-neutral-950 sm:text-2xl">
+          "{q.statement}"
+        </h2>
       </div>
 
-      {qIndex > 0 && (
+      {/* 6단계 MBTI 동의 척도 */}
+      <div className="border-t border-b border-neutral-200 py-7">
+        <div className="flex items-center justify-between gap-2 sm:gap-4">
+          {SCALE_OPTIONS.map((opt, idx) => {
+            const expectedStored = q.reverse ? 100 - opt.score : opt.score;
+            const isSelected = answers[qIndex] === expectedStored;
+            const isRightSide = idx >= 3;
+            return (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => handleSelect(opt.score)}
+                title={opt.label}
+                className="group flex flex-1 flex-col items-center gap-2.5 focus:outline-none"
+              >
+                <span
+                  className={`${opt.size} flex items-center justify-center rounded-full border-2 font-mono text-xs font-bold transition ${
+                    isSelected
+                      ? isRightSide
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-neutral-900 bg-neutral-900 text-white"
+                      : isRightSide
+                      ? "border-red-600 bg-white text-red-600 group-hover:bg-red-50"
+                      : "border-neutral-900 bg-white text-neutral-900 group-hover:bg-neutral-100"
+                  }`}
+                >
+                  {idx + 1}
+                </span>
+                <span className="hidden text-center text-[11px] font-bold text-neutral-600 sm:block">
+                  {opt.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex justify-between text-xs font-extrabold sm:hidden">
+          <span className="text-neutral-900">전혀 아님</span>
+          <span className="text-red-600">완전 내 얘기</span>
+        </div>
+      </div>
+
+      <div className="mt-6 flex items-center justify-between">
         <button
           type="button"
-          onClick={() => setQIndex(qIndex - 1)}
-          className="mt-6 border border-neutral-300 px-4 py-2 text-xs font-bold text-neutral-700 hover:border-neutral-900"
+          disabled={qIndex === 0}
+          onClick={() => qIndex > 0 && setQIndex(qIndex - 1)}
+          className="border border-neutral-300 px-4 py-2 text-xs font-bold text-neutral-700 hover:border-neutral-900 disabled:opacity-40"
         >
           ← 이전 문항
         </button>
-      )}
+        <span className="font-mono text-[11px] text-neutral-400">키보드 1~6 입력 가능</span>
+      </div>
     </div>
   );
 }

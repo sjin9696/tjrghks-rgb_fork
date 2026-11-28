@@ -13,6 +13,11 @@ export interface BreakdownItem {
 
 export interface FactCheckResult {
   sourceLabel: string;
+  summaryTakeaway: {
+    whatAnalyzed: string;
+    soWhat: string;
+    nextAction: string;
+  };
   scores: Scores;
   highlights: {
     topChannels: { name: string; count: string }[];
@@ -74,12 +79,17 @@ function calcConcentrationFromDist(dist: Record<string, number>): number {
 export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): FactCheckResult {
   const subTopics: Record<string, number> = {};
   const conTopics: Record<string, number> = {};
-  const chCounts: Record<string, number> = {};
+  const chStats: Record<string, { sub: boolean; likes: number }> = {};
+  const chWeight: Record<string, number> = {};
   let shortsCount = 0;
 
   for (const sub of subscriptions) {
     const ch = sub?.snippet?.title;
-    if (ch) chCounts[ch] = (chCounts[ch] || 0) + 1;
+    if (ch) {
+      if (!chStats[ch]) chStats[ch] = { sub: false, likes: 0 };
+      chStats[ch].sub = true;
+      chWeight[ch] = (chWeight[ch] || 0) + 1;
+    }
     for (const t of extractTopics(sub?.topic_categories)) {
       subTopics[t] = (subTopics[t] || 0) + 1;
     }
@@ -87,7 +97,11 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
 
   for (const vid of likedVideos) {
     const ch = vid?.snippet?.channelTitle;
-    if (ch) chCounts[ch] = (chCounts[ch] || 0) + 2;
+    if (ch) {
+      if (!chStats[ch]) chStats[ch] = { sub: false, likes: 0 };
+      chStats[ch].likes += 1;
+      chWeight[ch] = (chWeight[ch] || 0) + 2;
+    }
     if (vid?.is_short) shortsCount++;
     for (const t of extractTopics(vid?.topic_categories)) {
       conTopics[t] = (conTopics[t] || 0) + 1;
@@ -96,14 +110,24 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
 
   const totalLikes = likedVideos.length;
   const depth = totalLikes > 0 ? Math.round((1 - shortsCount / totalLikes) * 100) : 50;
-  const concentration = calcConcentrationFromDist(chCounts);
+  const concentration = calcConcentrationFromDist(chWeight);
   const intent = Math.max(
     15,
     Math.min(90, Math.round((subscriptions.length / Math.max(subscriptions.length + totalLikes, 1)) * 100))
   );
 
-  const sortedCh = Object.entries(chCounts).sort((a, b) => b[1] - a[1]);
-  const topChannels = sortedCh.slice(0, 3).map(([name, cnt]) => ({ name, count: `${cnt}점` }));
+  // 모호한 'N점' 대신 직관적인 '좋아요 N개 · 구독중' 표기
+  const sortedCh = Object.entries(chStats).sort(
+    (a, b) => (b[1].likes * 2 + (b[1].sub ? 1 : 0)) - (a[1].likes * 2 + (a[1].sub ? 1 : 0))
+  );
+  const topChannels = sortedCh.slice(0, 3).map(([name, st]) => {
+    const label = st.sub && st.likes > 0
+      ? `좋아요 ${st.likes}개 · 구독중`
+      : st.likes > 0
+      ? `좋아요 ${st.likes}개`
+      : "구독중";
+    return { name, count: label };
+  });
   const topCreator = sortedCh[0];
 
   const allTopics = Array.from(new Set([...Object.keys(subTopics), ...Object.keys(conTopics)]));
@@ -124,8 +148,13 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
     .sort((a, b) => b.subscription_pct + b.consumption_pct - (a.subscription_pct + a.consumption_pct))
     .slice(0, 5);
 
+  const sortedInterests = [...breakdown].sort((a, b) => b.consumption_pct - a.consumption_pct);
+
   let alignmentScore: number | null = null;
   let gapMessage = "구독과 좋아요 데이터가 모이면 분야별 비교를 볼 수 있어요.";
+  let soWhat = "최근 좋아요를 누른 영상들의 주제를 바탕으로 현재 알고리즘 방향을 분석했어요.";
+  let nextAction = "평소 보고 싶던 분야의 영상 2~3개에 좋아요를 눌러두면 내일 홈 피드가 빠르게 달라집니다.";
+
   if (Object.keys(subTopics).length > 0 && Object.keys(conTopics).length > 0) {
     const dot = allTopics.reduce((acc, k) => acc + (subTopics[k] || 0) * (conTopics[k] || 0), 0);
     const normA = Math.sqrt(Object.values(subTopics).reduce((a, v) => a + v * v, 0));
@@ -134,21 +163,44 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
 
     const idealTop = Object.entries(subTopics).sort((a, b) => b[1] - a[1])[0][0];
     const realTop = Object.entries(conTopics).sort((a, b) => b[1] - a[1])[0][0];
+    const dormantTopic = [...breakdown].sort((a, b) => a.diff_pct - b.diff_pct)[0];
+    const surgeTopic = [...breakdown].sort((a, b) => b.diff_pct - a.diff_pct)[0];
+
     gapMessage =
       idealTop !== realTop
-        ? `구독(이상)은 '${idealTop}' 비중이 가장 높은데, 실제 좋아요(현실)는 '${realTop}'에 가장 많이 가고 있어요!`
-        : `구독과 좋아요 모두 '${realTop}' 중심! 이상과 현실이 일치하는 일편단심형이에요.`;
+        ? `구독(이상)은 '${idealTop}' 비중이 가장 높은데, 실제 좋아요(현실)는 '${realTop}'에 가장 많이 가고 있어요.`
+        : `구독과 좋아요 모두 '${realTop}' 중심이에요.`;
+
+    if (idealTop !== realTop || (alignmentScore !== null && alignmentScore < 75)) {
+      soWhat = `유튜브 알고리즘은 구독 목록보다 실제 반응(좋아요)을 따라갑니다. 구독은 '${idealTop}' 위주로 해두었지만 최근 손이 간 분야는 '${realTop}'(${surgeTopic ? `+${surgeTopic.diff_pct}%p` : ""})이라, 지금 내 홈 피드는 이쪽 콘텐츠로 채워지고 있을 가능성이 큽니다.`;
+      nextAction = dormantTopic && dormantTopic.diff_pct < -3
+        ? `구독만 해두고 최근 손이 안 가는 '${dormantTopic.topic}' 채널을 가볍게 정리하거나, 다시 보고 싶은 주제 영상 2개에 좋아요를 눌러 피드를 환기해 보세요.`
+        : `현재 쏠림이 큰 '${realTop}' 외에 평소 관심 있던 분야 영상 1~2개만 끝까지 보고 좋아요를 누르면 피드 균형이 맞춰집니다.`;
+    } else {
+      soWhat = `구독해 둔 분야와 실제로 좋아요를 누른 분야가 ${alignmentScore}% 수준으로 잘 맞아요. 지금 내 알고리즘은 내가 원하던 관심사('${realTop}') 그대로 안정적으로 굴러가고 있습니다.`;
+      nextAction = `이미 취향과 알고리즘이 잘 일치해요! 가끔 새로운 시야가 필요할 때만 다른 분야 영상 1~2개를 눌러 환기해 보세요.`;
+    }
   }
 
   return {
-    sourceLabel: `Google 구독 ${subscriptions.length}개 · 좋아요 ${totalLikes}개 분석`,
+    sourceLabel: `구독 채널 ${subscriptions.length}개 · 최근 좋아요 ${totalLikes}개 대조 분석`,
+    summaryTakeaway: {
+      whatAnalyzed: `구독 중인 채널 ${subscriptions.length}개의 주제와 최근 좋아요를 누른 영상 ${totalLikes}개를 대조해, 내가 구독으로 세팅해 둔 관심사와 실제 손이 가는 관심사의 차이를 분석했어요.`,
+      soWhat,
+      nextAction,
+    },
     scores: { concentration, depth, intent },
     highlights: {
       topChannels: topChannels.length > 0 ? topChannels : [{ name: "채널 정보 없음", count: "-" }],
       mostWatchedCreator: topCreator
-        ? { name: topCreator[0], detail: "구독 및 최근 좋아요 반응이 가장 많이 모인 채널이에요." }
+        ? {
+            name: topCreator[0],
+            detail: topCreator[1].sub
+              ? `구독 중이면서 최근 좋아요 ${topCreator[1].likes}개가 모인 채널이에요.`
+              : `구독은 안 했지만 최근 좋아요 ${topCreator[1].likes}개를 누른 채널이에요.`,
+          }
         : { name: "집계 불가", detail: "구독/좋아요 데이터가 부족해요." },
-      topInterests: [...breakdown].sort((a, b) => b.consumption_pct - a.consumption_pct).slice(0, 3).map((b) => ({ name: b.topic, pct: `${b.consumption_pct}%` })),
+      topInterests: sortedInterests.slice(0, 3).map((b) => ({ name: b.topic, pct: `${b.consumption_pct}%` })),
     },
     idealVsReal: {
       available: breakdown.length > 0,
@@ -222,6 +274,16 @@ export function analyzeTakeoutJsonClient(items: any[], filename: string): FactCh
 
   return {
     sourceLabel: `${filename} (${items.length.toLocaleString()}건 브라우저 내 즉시 분석)`,
+    summaryTakeaway: {
+      whatAnalyzed: `업로드하신 ${filename}의 시청 ${watchCount.toLocaleString()}건과 검색 ${searchCount.toLocaleString()}건을 바탕으로 실제 시청 편식도·쇼츠 비중·심야 리듬을 계산했어요.`,
+      soWhat: topCreator
+        ? `전체 시청의 ${topCreatorPct}%가 '${topCreator[0]}' 채널에 집중되어 있고, 심야(00~06시) 시청 비중은 ${nightPct}%입니다.`
+        : `총 ${watchCount.toLocaleString()}건의 시청 이력 중 쇼츠 비중은 ${100 - depth}%로 나타났어요.`,
+      nextAction:
+        nightPct >= 30
+          ? "심야 시간대 시청 비중이 높은 편이에요. 취침 30분 전에는 자동 재생을 꺼두면 수면 리듬을 지키는 데 도움이 됩니다."
+          : "자주 다시 보는 채널과 검색 키워드를 아래에서 확인해 내 실제 관심사의 흐름을 점검해 보세요.",
+    },
     scores: { concentration, depth, intent },
     highlights: {
       topChannels: sortedCh.slice(0, 3).map(([name, cnt]) => ({ name, count: `${cnt}회` })),
