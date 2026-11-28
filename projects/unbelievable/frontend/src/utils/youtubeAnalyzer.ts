@@ -148,7 +148,7 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
       mostWatchedCreator: topCreator
         ? { name: topCreator[0], detail: "구독 및 최근 좋아요 반응이 가장 많이 모인 채널이에요." }
         : { name: "집계 불가", detail: "구독/좋아요 데이터가 부족해요." },
-      topInterests: breakdown.slice(0, 3).map((b) => ({ name: b.topic, pct: `${b.consumption_pct}%` })),
+      topInterests: [...breakdown].sort((a, b) => b.consumption_pct - a.consumption_pct).slice(0, 3).map((b) => ({ name: b.topic, pct: `${b.consumption_pct}%` })),
     },
     idealVsReal: {
       available: breakdown.length > 0,
