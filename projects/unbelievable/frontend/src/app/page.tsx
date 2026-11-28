@@ -1,183 +1,228 @@
-import React from "react";
-import { ArrowRight, Gauge, Map, RefreshCcw, Search, ShieldCheck, Sparkles } from "lucide-react";
-import PageShell from "../components/PageShell";
-import { ButtonLink } from "../components/Button";
-import Card from "../components/Card";
-import CharacterAvatar from "../components/CharacterAvatar";
-import SectionTitle from "../components/SectionTitle";
-import ScoreCard from "../components/ScoreCard";
-import { categoryShares, reportInsights, resultPreviewStats, searchKeywords } from "../data/insightMock";
+"use client";
 
-const interestChips = ["쇼츠", "게임", "뉴스", "야구", "음악", "공부", "먹방", "AI", "자기계발", "이슈"];
+import React, { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import YoutubeMbtiSurvey, { SurveyScores } from "@/components/YoutubeMbtiSurvey";
+import GoogleOAuthFactCheck from "@/components/GoogleOAuthFactCheck";
+import { getPersonaByScores, PERSONA_CATALOG } from "@/data/personaCatalog";
+import { analyzeTakeoutJsonClient, FactCheckResult } from "@/utils/youtubeAnalyzer";
 
-const featureCards = [
-  {
-    title: "관심사 지도",
-    desc: "검색어와 시청 기록을 분리해서 내가 직접 찾은 것과 피드가 밀어준 것을 보여줍니다.",
-    icon: <Map size={20} />
-  },
-  {
-    title: "알고리즘 속 나",
-    desc: "자가진단 결과와 실제 기록을 비교해 내 생각과 기록의 차이를 확인합니다.",
-    icon: <Sparkles size={20} />
-  },
-  {
-    title: "관심사 쏠림 정도",
-    desc: "특정 주제 반복 노출이 강한지, 새로운 관점이 충분히 섞였는지 요약합니다.",
-    icon: <Gauge size={20} />
-  },
-  {
-    title: "리셋 미션",
-    desc: "숙제처럼 무겁지 않은 작은 행동으로 오늘의 추천 흐름을 환기합니다.",
-    icon: <RefreshCcw size={20} />
-  }
-];
+type PageView = "landing" | "survey" | "result" | "types";
 
-export default function LandingPage() {
+function UnbelievableApp() {
+  const searchParams = useSearchParams();
+  const [page, setPage] = useState<PageView>("landing");
+  const [surveyScores, setSurveyScores] = useState<SurveyScores>({ concentration: 65, depth: 35, intent: 60 });
+  const [factCheck, setFactCheck] = useState<FactCheckResult | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // URL 파라미터(?c=78&d=28&i=34)로 공유된 결과 바로 열기
+  useEffect(() => {
+    const c = searchParams.get("c");
+    const d = searchParams.get("d");
+    const i = searchParams.get("i");
+    if (c && d && i) {
+      setSurveyScores({ concentration: Number(c), depth: Number(d), intent: Number(i) });
+      setPage("result");
+    }
+  }, [searchParams]);
+
+  const activeScores = factCheck ? factCheck.scores : surveyScores;
+  const persona = getPersonaByScores(activeScores);
+
+  const handleCopyShareUrl = async () => {
+    const url = `${window.location.origin}/?c=${activeScores.concentration}&d=${activeScores.depth}&i=${activeScores.intent}`;
+    const text = `${persona.shareText}\n${url}`;
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleTakeoutFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || "[]"));
+        if (Array.isArray(parsed)) {
+          setFactCheck(analyzeTakeoutJsonClient(parsed, file.name));
+        }
+      } catch {}
+    };
+    reader.readAsText(file);
+  };
+
   return (
-    <PageShell active="home">
-      <section className="report-grid overflow-hidden rounded-[2rem] border border-slate-200 bg-white px-5 py-8 shadow-sm md:px-10 md:py-12">
-        <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-          <div>
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-black text-teal-800 ring-1 ring-teal-100">
-              <Search size={14} /> 내 알고리즘 속 미디어 성향 테스트
-            </p>
-            <h1 className="max-w-3xl text-4xl font-black leading-[1.08] text-slate-950 md:text-6xl">
-              유튜브가 보는 나는 어떤 사람일까?
+    <div className="min-h-screen bg-white text-neutral-900">
+      <header className="sticky top-0 z-30 border-b border-neutral-900 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
+          <button type="button" onClick={() => setPage("landing")} className="flex items-center gap-2">
+            <span className="bg-neutral-900 px-1.5 py-0.5 font-mono text-xs font-bold text-white">U</span>
+            <span className="text-base font-black tracking-tight">UNBELIEVABLE</span>
+          </button>
+          <nav className="flex items-center gap-1">
+            {(["landing", "survey", "types"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPage(p)}
+                className={`border px-3 py-1.5 text-xs font-bold transition ${
+                  page === p ? "border-neutral-900 bg-neutral-900 text-white" : "border-transparent text-neutral-600 hover:border-neutral-300"
+                }`}
+              >
+                {p === "landing" ? "홈" : p === "survey" ? "성향 테스트" : "8유형 도감"}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+        {page === "landing" && (
+          <div className="space-y-8">
+            <p className="font-mono text-xs font-bold text-red-600">YOUTUBE PERSONALITY TEST</p>
+            <h1 className="text-4xl font-black leading-tight sm:text-5xl">
+              내가 아는 나와 알고리즘 속 나, 얼마나 다를까요?
             </h1>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 md:text-lg">
-              최근 시청 기록과 자가진단을 비교해 내가 직접 찾은 관심사와 알고리즘이 보여준 관심사의 차이를 리포트로 정리합니다.
+            <p className="max-w-2xl border-l-4 border-neutral-900 pl-4 text-base font-medium text-neutral-700">
+              "유튜브 기록은 내가 남에게 보여주고 싶은 이력서가 아니라, 아무도 안 볼 때 내가 시간을 쓴 가장 솔직한 일기장이다."
             </p>
-
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <ButtonLink href="/survey" icon={<ArrowRight size={18} />}>
-                내 알고리즘 진단하기
-              </ButtonLink>
-              <ButtonLink href="/types" tone="secondary" icon={<Sparkles size={18} />}>
-                유형 먼저 구경하기
-              </ButtonLink>
-            </div>
-
-            <div className="mt-8 flex flex-wrap gap-2">
-              {interestChips.map((chip) => (
-                <span key={chip} className="interest-chip rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm">
-                  {chip}
-                </span>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={() => setPage("survey")}
+              className="border border-neutral-900 bg-neutral-900 px-7 py-4 text-sm font-black text-white hover:bg-neutral-800 transition"
+            >
+              유튜브 성향 테스트 시작하기 (9문항) →
+            </button>
           </div>
+        )}
 
-          <div className="rounded-[2rem] border border-slate-200 bg-[#fbfaf7] p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-400">preview report</p>
-                <h2 className="mt-2 text-2xl font-black text-slate-950">내 알고리즘 리포트</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">자가진단 후 실제 기록 분석으로 더 정확해져요.</p>
-              </div>
-              <CharacterAvatar code="DWML" size="md" showName={false} />
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              {resultPreviewStats.map((item) => (
-                <div key={item.label} className="rounded-3xl border border-slate-200 bg-white p-4">
-                  <p className="text-xs font-bold text-slate-500">{item.label}</p>
-                  <p className="mt-1 text-2xl font-black text-slate-950">{item.value}</p>
-                  <p className="mt-1 text-[11px] font-bold text-teal-700">{item.caption}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-sm font-black text-slate-950">최근 관심 키워드 TOP5</p>
-                <ShieldCheck size={18} className="text-teal-700" />
-              </div>
-              <div className="space-y-3">
-                {searchKeywords.map((item, index) => (
-                  <div key={item.keyword} className="flex items-center gap-3">
-                    <span className="w-5 text-xs font-black text-slate-400">{index + 1}</span>
-                    <span className="flex-1 text-sm font-bold text-slate-700">{item.keyword}</span>
-                    <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black text-slate-500">
-                      {item.category}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-5 rounded-3xl border border-teal-100 bg-teal-50 p-4">
-              <p className="text-sm font-black text-slate-950">오늘의 리셋 미션</p>
-              <p className="mt-2 text-sm font-semibold leading-6 text-slate-700">
-                추천 영상 말고 직접 검색해서 하나 고르기
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-14">
-        <SectionTitle
-          eyebrow="what you get"
-          title="처음엔 테스트처럼 가볍게, 결과는 리포트처럼 선명하게"
-          description="딱딱한 분석 용어를 줄이고 사용자가 바로 이해할 수 있는 결과 중심 화면으로 정리했습니다."
-          align="center"
-        />
-        <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {featureCards.map((item) => (
-            <Card key={item.title} className="min-h-48">
-              <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-white">
-                {item.icon}
-              </div>
-              <h3 className="text-lg font-black text-slate-950">{item.title}</h3>
-              <p className="mt-3 text-sm leading-6 text-slate-600">{item.desc}</p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-14 grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
-        <div>
-          <SectionTitle
-            eyebrow="interest map"
-            title="검색어 관심사 맵"
-            description="실제 검색 기록 연동 전에는 더미 데이터로 UI를 구성했습니다. 원문 전체를 노출하기보다 카테고리와 요약 중심으로 보여줍니다."
+        {page === "survey" && (
+          <YoutubeMbtiSurvey
+            onComplete={(scores) => {
+              setSurveyScores(scores);
+              setFactCheck(null);
+              setPage("result");
+            }}
           />
-          <div className="mt-6 space-y-3">
-            {reportInsights.map((text) => (
-              <p key={text} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold leading-6 text-slate-600">
-                {text}
-              </p>
-            ))}
-          </div>
-        </div>
-        <div className="space-y-4">
-          <Card className="p-6">
-            <h3 className="text-lg font-black text-slate-950">검색어 비중 버블</h3>
-            <div className="mt-5 flex min-h-48 flex-wrap items-center justify-center gap-3">
-              {searchKeywords.map((item) => (
-                <span
-                  key={item.keyword}
-                  className="interest-chip rounded-full border border-slate-200 bg-white px-4 py-2 font-black text-slate-700 shadow-sm"
-                  style={{ fontSize: `${Math.max(13, item.count + 2)}px` }}
+        )}
+
+        {page === "result" && (
+          <div className="space-y-6">
+            <div className="border-2 border-neutral-900 bg-neutral-950 p-6 text-white sm:p-8">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                <div className="space-y-3">
+                  <span className="border border-neutral-600 px-2.5 py-1 font-mono text-xs font-bold">
+                    TYPE : {persona.code}
+                  </span>
+                  <h2 className="text-3xl font-black">
+                    {persona.emoji} {persona.name}
+                  </h2>
+                  <p className="text-sm text-neutral-300">{persona.oneLiner}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyShareUrl}
+                  className="border border-white bg-white px-5 py-3 text-xs font-black text-neutral-950"
                 >
-                  {item.keyword}
-                </span>
-              ))}
+                  {copied ? "링크 복사됨!" : "내 결과 링크 공유"}
+                </button>
+              </div>
             </div>
-          </Card>
-          <div className="grid gap-4 md:grid-cols-2">
-            {categoryShares.map((item) => (
-              <ScoreCard
-                key={item.name}
-                label={item.name}
-                value={`${item.value}%`}
-                caption="최근 관심 카테고리 비중"
-                tone={`${item.tone} text-white`}
-              />
+
+            <div className="border border-neutral-900 bg-white p-6">
+              <span className="font-mono text-xs font-bold text-red-600">REAL HABITS</span>
+              <h3 className="mt-1 text-lg font-black">이 유형의 유튜브 시청 습관</h3>
+              <p className="mt-3 text-sm leading-7 text-neutral-800">{persona.habitStory}</p>
+            </div>
+
+            <div className="border-2 border-neutral-900 bg-neutral-50 p-6">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                  <span className="font-mono text-xs font-bold text-red-600">OPTIONAL FACT-CHECK</span>
+                  <h3 className="mt-1 text-lg font-black">실제 유튜브 기록으로 팩트체크해 보기</h3>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <GoogleOAuthFactCheck onComplete={(res) => setFactCheck(res)} />
+                  <label className="cursor-pointer border border-neutral-900 bg-white px-4 py-2.5 text-xs font-bold">
+                    Takeout JSON 올리기
+                    <input type="file" accept=".json,application/json" onChange={handleTakeoutFile} className="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              {factCheck && (
+                <div className="mt-6 space-y-4 border-t border-neutral-300 pt-5">
+                  <p className="font-mono text-xs font-bold text-neutral-600">{factCheck.sourceLabel}</p>
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div className="border border-neutral-900 bg-white p-4">
+                      <h4 className="text-sm font-black">가장 많이 방문한 채널</h4>
+                      <ul className="mt-2 space-y-1 text-xs">
+                        {factCheck.highlights.topChannels.map((c) => (
+                          <li key={c.name} className="flex justify-between">
+                            <span>{c.name}</span>
+                            <span className="font-mono font-bold">{c.count}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="border border-neutral-900 bg-white p-4">
+                      <h4 className="text-sm font-black">최애 크리에이터</h4>
+                      <p className="mt-2 text-lg font-black">{factCheck.highlights.mostWatchedCreator.name}</p>
+                      <p className="mt-1 text-xs text-neutral-600">{factCheck.highlights.mostWatchedCreator.detail}</p>
+                    </div>
+                    <div className="border border-neutral-900 bg-white p-4">
+                      <h4 className="text-sm font-black">주요 관심사</h4>
+                      <ul className="mt-2 space-y-1 text-xs">
+                        {factCheck.highlights.topInterests.map((t) => (
+                          <li key={t.name} className="flex justify-between">
+                            <span>{t.name}</span>
+                            <span className="font-mono font-bold text-red-600">{t.pct}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {page === "types" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {Object.values(PERSONA_CATALOG).map((p) => (
+              <button
+                key={p.code}
+                type="button"
+                onClick={() => {
+                  setSurveyScores({
+                    depth: p.code[0] === "L" ? 78 : 22,
+                    concentration: p.code[1] === "D" ? 78 : 22,
+                    intent: p.code[2] === "A" ? 78 : 22,
+                  });
+                  setFactCheck(null);
+                  setPage("result");
+                }}
+                className="border border-neutral-900 bg-white p-5 text-left hover:bg-neutral-50"
+              >
+                <span className="font-mono text-xs font-bold text-red-600">TYPE : {p.code}</span>
+                <h3 className="mt-1 text-lg font-black">{p.emoji} {p.name}</h3>
+                <p className="mt-1 text-xs text-neutral-600">{p.oneLiner}</p>
+              </button>
             ))}
           </div>
-        </div>
-      </section>
-    </PageShell>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm">로딩 중...</div>}>
+      <UnbelievableApp />
+    </Suspense>
   );
 }
