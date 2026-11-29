@@ -44,13 +44,19 @@ export default function GoogleOAuthFactCheck({
         setLoading(true);
         try {
           const headers = { Authorization: `Bearer ${tokenResponse.access_token}` };
-          const [subRes, likeRes] = await Promise.all([
+
+          // 1. 구독, 좋아요, 내 재생목록 동시 조회
+          const [subRes, likeRes, plRes] = await Promise.all([
             fetch("https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=50", { headers }),
             fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,topicDetails&myRating=like&maxResults=50", { headers }),
+            fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=25", { headers }),
           ]);
+
           const subJson = await subRes.json();
           const likeJson = await likeRes.json();
+          const plJson = await plRes.json();
 
+          // 2. 구독 채널 topicDetails 일괄 조회
           const channelIds = (subJson.items || [])
             .map((s: any) => s?.snippet?.resourceId?.channelId)
             .filter(Boolean)
@@ -66,6 +72,43 @@ export default function GoogleOAuthFactCheck({
             }
           }
 
+          // 3. 상위 재생목록 최대 2개에서 영상 ID 추출 -> topicDetails/길이 조회
+          const playlistItems = plJson.items || [];
+          const topPlaylists = playlistItems.slice(0, 2);
+          const plVideoIds: string[] = [];
+
+          if (topPlaylists.length > 0) {
+            const plDetailResponses = await Promise.all(
+              topPlaylists.map((pl: any) =>
+                fetch(
+                  `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&playlistId=${pl.id}&maxResults=25`,
+                  { headers }
+                ).then((r) => r.json())
+              )
+            );
+            for (const plData of plDetailResponses) {
+              for (const item of plData.items || []) {
+                const vidId = item?.contentDetails?.videoId;
+                if (vidId) plVideoIds.push(vidId);
+              }
+            }
+          }
+
+          let playlistVideos: any[] = [];
+          if (plVideoIds.length > 0) {
+            const uniqueIds = Array.from(new Set(plVideoIds)).slice(0, 50).join(",");
+            const plVidRes = await fetch(
+              `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,topicDetails&id=${uniqueIds}`,
+              { headers }
+            );
+            const plVidJson = await plVidRes.json();
+            playlistVideos = (plVidJson.items || []).map((item: any) => ({
+              ...item,
+              is_short: isShortDuration(item?.contentDetails?.duration),
+              topic_categories: item?.topicDetails?.topicCategories || [],
+            }));
+          }
+
           const enrichedSubs = (subJson.items || []).map((s: any) => ({
             ...s,
             topic_categories: topicMap[s?.snippet?.resourceId?.channelId] || [],
@@ -76,7 +119,7 @@ export default function GoogleOAuthFactCheck({
             topic_categories: item?.topicDetails?.topicCategories || [],
           }));
 
-          onComplete(analyzeOAuthData(enrichedSubs, enrichedLikes));
+          onComplete(analyzeOAuthData(enrichedSubs, enrichedLikes, playlistItems, playlistVideos));
         } catch (err) {
           setError("유튜브 데이터를 분석하는 중 오류가 발생했어요.");
         } finally {
@@ -97,7 +140,7 @@ export default function GoogleOAuthFactCheck({
           disabled={loading}
           className="border border-neutral-900 bg-neutral-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-neutral-800 disabled:opacity-50 transition"
         >
-          {loading ? "구독·좋아요 분석 중..." : "Google 로그인으로 팩트체크"}
+          {loading ? "구독·좋아요·재생목록 분석 중..." : "Google 로그인으로 팩트체크"}
         </button>
         {error && <p className="text-xs font-medium text-red-600">{error}</p>}
       </div>

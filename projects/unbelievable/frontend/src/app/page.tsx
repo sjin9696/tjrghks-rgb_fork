@@ -399,6 +399,56 @@ function UnbelievableApp() {
 
               {factCheck && (
                 <div className="mt-6 space-y-6 border-t border-neutral-300 pt-6">
+                  {/* 설문(예상) vs 실제(팩트) 3축 나란히 비교 카드 */}
+                  <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
+                    <div className="border-b border-neutral-200 pb-3">
+                      <span className="font-mono text-xs font-bold text-red-600">SURVEY VS ACTUAL · 설문과 실제 습관 비교</span>
+                      <h4 className="mt-1 text-base font-black">내가 생각한 나(설문) vs 실제 유튜브 흔적(팩트)</h4>
+                    </div>
+                    <div className="mt-5 grid gap-5 md:grid-cols-3">
+                      {METRIC_META.map((m) => {
+                        const expected = Math.round(surveyScores[m.key]);
+                        const actual = Math.round(factCheck.scores[m.key]);
+                        const diff = actual - expected;
+                        const absDiff = Math.abs(diff);
+                        const diffLabel =
+                          absDiff < 10
+                            ? "거의 일치"
+                            : diff > 0
+                            ? `+${diff}점 더 ${m.right}`
+                            : `${diff}점 더 ${m.left}`;
+                        return (
+                          <div key={m.key} className="space-y-3 border border-neutral-200 bg-neutral-50 p-4">
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono text-xs font-bold text-neutral-700">{m.label}</span>
+                              <span className={`font-mono text-[11px] font-bold ${absDiff >= 15 ? "text-red-600" : "text-neutral-600"}`}>
+                                {diffLabel}
+                              </span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-neutral-500">설문 (예상)</span>
+                                <span className="font-mono font-bold text-neutral-700">{expected}점</span>
+                              </div>
+                              <div className="h-2 w-full bg-neutral-200">
+                                <div className="h-full bg-neutral-400" style={{ width: `${Math.min(100, expected)}%` }} />
+                              </div>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-neutral-950">실제 (팩트)</span>
+                                <span className="font-mono font-bold text-red-600">{actual}점</span>
+                              </div>
+                              <div className="h-2 w-full bg-neutral-200">
+                                <div className="h-full bg-neutral-950" style={{ width: `${Math.min(100, actual)}%` }} />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
                       <span className="font-mono text-xs font-bold text-red-600">INSIGHT SUMMARY · 그래서 이게 무슨 뜻인가요?</span>

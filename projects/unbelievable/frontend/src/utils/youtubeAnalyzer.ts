@@ -76,7 +76,12 @@ function calcConcentrationFromDist(dist: Record<string, number>): number {
   return Math.max(10, Math.min(95, Math.round(norm * 100)));
 }
 
-export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): FactCheckResult {
+export function analyzeOAuthData(
+  subscriptions: any[],
+  likedVideos: any[],
+  playlists: any[] = [],
+  playlistVideos: any[] = []
+): FactCheckResult {
   const subTopics: Record<string, number> = {};
   const conTopics: Record<string, number> = {};
   const chStats: Record<string, { sub: boolean; likes: number }> = {};
@@ -95,7 +100,8 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
     }
   }
 
-  for (const vid of likedVideos) {
+  const combinedReactions = [...likedVideos, ...playlistVideos];
+  for (const vid of combinedReactions) {
     const ch = vid?.snippet?.channelTitle;
     if (ch) {
       if (!chStats[ch]) chStats[ch] = { sub: false, likes: 0 };
@@ -109,11 +115,12 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
   }
 
   const totalLikes = likedVideos.length;
-  const depth = totalLikes > 0 ? Math.round((1 - shortsCount / totalLikes) * 100) : 50;
+  const totalReactions = combinedReactions.length;
+  const depth = totalReactions > 0 ? Math.round((1 - shortsCount / totalReactions) * 100) : 50;
   const concentration = calcConcentrationFromDist(chWeight);
   const intent = Math.max(
     15,
-    Math.min(90, Math.round((subscriptions.length / Math.max(subscriptions.length + totalLikes, 1)) * 100))
+    Math.min(90, Math.round(((subscriptions.length + playlists.length * 2) / Math.max(subscriptions.length + totalReactions, 1)) * 100))
   );
 
   // 모호한 'N점' 대신 직관적인 '좋아요 N개 · 구독중' 표기
@@ -183,9 +190,9 @@ export function analyzeOAuthData(subscriptions: any[], likedVideos: any[]): Fact
   }
 
   return {
-    sourceLabel: `구독 채널 ${subscriptions.length}개 · 최근 좋아요 ${totalLikes}개 대조 분석`,
+    sourceLabel: `구독 ${subscriptions.length}개 · 좋아요 ${totalLikes}개 · 재생목록 ${playlists.length}개(${playlistVideos.length}곡/영상) 분석`,
     summaryTakeaway: {
-      whatAnalyzed: `구독 중인 채널 ${subscriptions.length}개의 주제와 최근 좋아요를 누른 영상 ${totalLikes}개를 대조해, 내가 구독으로 세팅해 둔 관심사와 실제 손이 가는 관심사의 차이를 분석했어요.`,
+      whatAnalyzed: totalReactions < 10 ? `구독 채널 ${subscriptions.length}개와 반응(좋아요·재생목록) ${totalReactions}개를 분석했어요. 아직 좋아요·재생목록 표본이 적어 구독 성향 비중이 크게 반영되었습니다.` : `구독 중인 채널 ${subscriptions.length}개의 주제와 최근 좋아요·재생목록에 담은 영상 ${totalReactions}개를 대조해, 내가 구독으로 세팅해 둔 관심사와 실제 손이 가는 관심사의 차이를 분석했어요.`,
       soWhat,
       nextAction,
     },
