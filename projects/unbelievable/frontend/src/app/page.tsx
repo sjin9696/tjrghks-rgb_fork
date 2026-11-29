@@ -4,8 +4,11 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import YoutubeMbtiSurvey, { SurveyScores } from "@/components/YoutubeMbtiSurvey";
 import GoogleOAuthFactCheck from "@/components/GoogleOAuthFactCheck";
+import FriendCompareCard from "@/components/FriendCompareCard";
 import { getPersonaByScores, PERSONA_CATALOG } from "@/data/personaCatalog";
 import { analyzeTakeoutJsonClient, FactCheckResult } from "@/utils/youtubeAnalyzer";
+import { extractTakeoutFromFile } from "@/utils/takeoutZipExtractor";
+import { downloadReceiptPng } from "@/utils/receiptImageGenerator";
 
 type PageView = "landing" | "survey" | "result" | "types";
 
@@ -22,11 +25,22 @@ function UnbelievableApp() {
   const [oauthSynced, setOauthSynced] = useState(false);
   const [factCheck, setFactCheck] = useState<FactCheckResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [downloadingPng, setDownloadingPng] = useState(false);
+  const [initialFriendScores, setInitialFriendScores] = useState<SurveyScores | null>(null);
+  const [takeoutStatus, setTakeoutStatus] = useState<string | null>(null);
+  const [takeoutError, setTakeoutError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
     const c = searchParams.get("c");
     const d = searchParams.get("d");
     const i = searchParams.get("i");
+    const fc = searchParams.get("fc");
+    const fd = searchParams.get("fd");
+    const fi = searchParams.get("fi");
+    if (fc && fd && fi) {
+      setInitialFriendScores({ concentration: Number(fc), depth: Number(fd), intent: Number(fi) });
+    }
     if (c && d && i) {
       setSurveyScores({ concentration: Number(c), depth: Number(d), intent: Number(i) });
       setPage("result");
@@ -68,6 +82,21 @@ function UnbelievableApp() {
 
   const twist = getTwistBanner();
 
+  const handleDownloadReceiptPng = async () => {
+    setDownloadingPng(true);
+    try {
+      await downloadReceiptPng({
+        persona,
+        activeScores,
+        surveyScores,
+        factCheck,
+        twist,
+      });
+    } finally {
+      setDownloadingPng(false);
+    }
+  };
+
   const handleCopyShareUrl = async () => {
     const url = `${window.location.origin}/?c=${activeScores.concentration}&d=${activeScores.depth}&i=${activeScores.intent}`;
     const text = `${persona.shareText}\n"유튜브 기록은 아무도 안 볼 때 내가 시간을 쓴 가장 솔직한 일기장이다."\n${url}`;
@@ -76,19 +105,33 @@ function UnbelievableApp() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const processTakeoutFile = async (file: File) => {
+    setTakeoutError(null);
+    setTakeoutStatus("ZIP / JSON 파일을 브라우저에서 분석 중...");
+    try {
+      const extracted = await extractTakeoutFromFile(file);
+      const analyzed = analyzeTakeoutJsonClient(extracted.items, file.name);
+      setFactCheck((prev) => {
+        if (prev?.idealVsReal?.available) {
+          return {
+            ...analyzed,
+            idealVsReal: prev.idealVsReal,
+          };
+        }
+        return analyzed;
+      });
+      setTakeoutStatus(
+        `✓ ${extracted.matchedFiles.join(" + ")} 추출 완료 (시청 ${extracted.watchCount.toLocaleString()}건 · 검색 ${extracted.searchCount.toLocaleString()}건)`
+      );
+    } catch (err) {
+      setTakeoutStatus(null);
+      setTakeoutError(err instanceof Error ? err.message : "파일을 읽는 중 오류가 발생했습니다.");
+    }
+  };
+
   const handleTakeoutFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || "[]"));
-        if (Array.isArray(parsed)) {
-          setFactCheck(analyzeTakeoutJsonClient(parsed, file.name));
-        }
-      } catch {}
-    };
-    reader.readAsText(file);
+    if (file) void processTakeoutFile(file);
   };
 
   return (
@@ -213,7 +256,7 @@ function UnbelievableApp() {
               <div className="py-6 md:pl-6">
                 <span className="font-mono text-xs font-bold">STEP 03 · 통합 + 심화</span>
                 <p className="mt-1 font-bold">통합 반전 리포트 &amp; Takeout</p>
-                <p className="mt-1 text-xs text-neutral-600">설문 vs 실제 비교를 바로 보고, 원할 때 Takeout 파일로 심야 리듬까지 엽니다.</p>
+                <p className="mt-1 text-xs text-neutral-600">설문 vs 실제 비교를 바로 보고, 원할 때 Takeout 파일로 재시청·검색어까지 엽니다.</p>
               </div>
             </div>
           </div>
@@ -286,13 +329,23 @@ function UnbelievableApp() {
                   <p className="text-sm text-neutral-300">{persona.oneLiner}</p>
                   <p className="font-mono text-xs text-neutral-400">{persona.tags.join(" · ")}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyShareUrl}
-                  className="shrink-0 border border-white bg-white px-5 py-3 text-xs font-black text-neutral-950 hover:bg-neutral-200"
-                >
-                  {copied ? "링크 복사됨!" : "내 결과 링크 복사"}
-                </button>
+                <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                  <button
+                    type="button"
+                    disabled={downloadingPng}
+                    onClick={handleDownloadReceiptPng}
+                    className="border border-red-500 bg-red-600 px-5 py-3 text-xs font-black text-white hover:bg-red-700 disabled:opacity-60"
+                  >
+                    {downloadingPng ? "이미지 생성 중..." : "영수증 PNG 저장 ↓"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyShareUrl}
+                    className="border border-white bg-white px-5 py-3 text-xs font-black text-neutral-950 hover:bg-neutral-200"
+                  >
+                    {copied ? "링크 복사됨!" : "내 결과 링크 복사"}
+                  </button>
+                </div>
               </div>
 
               {twist && (
@@ -396,14 +449,60 @@ function UnbelievableApp() {
                   <div className="border border-neutral-900 bg-white p-5">
                     <span className="font-mono text-[11px] font-bold text-neutral-500">TOP INTERESTS</span>
                     <h4 className="mt-1 text-base font-black">내 관심사가 가장 많은 분야</h4>
-                    <ul className="mt-3 space-y-2 text-sm">
-                      {factCheck.highlights.topInterests.map((t) => (
-                        <li key={t.name} className="flex justify-between border-b border-neutral-100 pb-1 last:border-b-0">
-                          <span className="font-bold">{t.name}</span>
-                          <span className="font-mono text-xs font-bold text-red-600">{t.pct}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {(() => {
+                      const items = factCheck.highlights.topInterests;
+                      const parsed = items.map((t) => ({
+                        name: t.name,
+                        pctLabel: t.pct,
+                        val: Math.max(1, parseFloat(t.pct) || 0),
+                      }));
+                      const total = parsed.reduce((s, x) => s + x.val, 0) || 100;
+                      const palette = ["#DC2626", "#111111", "#525252", "#A3A3A3"];
+                      const radius = 32;
+                      const circ = 2 * Math.PI * radius;
+                      let acc = 0;
+                      return (
+                        <div className="mt-4 flex items-center gap-4">
+                          <svg width="84" height="84" viewBox="0 0 84 84" className="shrink-0">
+                            <circle cx="42" cy="42" r={radius} fill="none" stroke="#E5E5E5" strokeWidth="14" />
+                            {parsed.map((seg, i) => {
+                              const frac = seg.val / total;
+                              const dash = frac * circ;
+                              const offset = -acc * circ;
+                              acc += frac;
+                              return (
+                                <circle
+                                  key={seg.name}
+                                  cx="42"
+                                  cy="42"
+                                  r={radius}
+                                  fill="none"
+                                  stroke={palette[i % palette.length]}
+                                  strokeWidth="14"
+                                  strokeDasharray={`${dash} ${circ - dash}`}
+                                  strokeDashoffset={offset}
+                                  transform="rotate(-90 42 42)"
+                                />
+                              );
+                            })}
+                            <text x="42" y="46" textAnchor="middle" className="fill-neutral-950 font-mono text-[11px] font-black">
+                              {parsed[0]?.pctLabel || ""}
+                            </text>
+                          </svg>
+                          <ul className="flex-1 space-y-2 text-xs">
+                            {parsed.map((t, i) => (
+                              <li key={t.name} className="flex items-center justify-between border-b border-neutral-100 pb-1 last:border-b-0">
+                                <span className="flex items-center gap-1.5 font-bold text-neutral-900">
+                                  <span className="inline-block h-2.5 w-2.5 shrink-0" style={{ backgroundColor: palette[i % palette.length] }} />
+                                  {t.name}
+                                </span>
+                                <span className="font-mono font-bold text-neutral-700">{t.pctLabel}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -463,34 +562,56 @@ function UnbelievableApp() {
 
                 {factCheck.rhythm.available && (
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="border border-neutral-900 bg-white p-6">
-                      <h4 className="text-base font-black">심야 시청 · 재시청 리듬</h4>
-                      <div className="mt-4 grid grid-cols-2 divide-x divide-neutral-200 border border-neutral-200">
-                        <div className="p-4">
-                          <p className="text-xs text-neutral-500">심야 시청 (00~06시)</p>
-                          <p className="mt-1 font-mono text-2xl font-bold">{factCheck.rhythm.nightPct}%</p>
-                        </div>
+                    <div className="flex flex-col justify-between border border-neutral-900 bg-white p-6">
+                      <div>
+                        <span className="font-mono text-[11px] font-bold text-red-600">REWATCH HABIT</span>
+                        <h4 className="mt-1 text-base font-black">내 유튜브 재시청 습관</h4>
+                        <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                          이미 봤던 영상을 다시 틀어놓고 반복 시청하는 비율입니다.
+                        </p>
+                      </div>
+                      <div className="mt-5 grid grid-cols-2 divide-x divide-neutral-200 border border-neutral-200">
                         <div className="p-4">
                           <p className="text-xs text-neutral-500">재시청 비율</p>
-                          <p className="mt-1 font-mono text-2xl font-bold text-red-600">{factCheck.rhythm.rewatchPct}%</p>
+                          <p className="mt-1 font-mono text-3xl font-black text-red-600">{factCheck.rhythm.rewatchPct}%</p>
+                        </div>
+                        <div className="p-4">
+                          <p className="text-xs text-neutral-500">최애 반복 채널</p>
+                          <p className="mt-1 truncate text-sm font-black text-neutral-900">
+                            {factCheck.highlights.topChannels[0]?.name || "-"}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[11px] text-neutral-500">
+                            {factCheck.highlights.topChannels[0]?.count || ""}
+                          </p>
                         </div>
                       </div>
                     </div>
                     <div className="border border-neutral-900 bg-white p-6">
-                      <h4 className="border-b border-neutral-200 pb-3 text-base font-black">이주의 내 머릿속 실검</h4>
+                      <h4 className="border-b border-neutral-200 pb-3 text-base font-black">이주의 내 머릿속 실검 TOP 10</h4>
                       <ul className="mt-3 space-y-2 text-sm">
                         {factCheck.rhythm.searches.length > 0 ? (
-                          factCheck.rhythm.searches.map((s, idx) => (
-                            <li key={s.keyword} className="flex justify-between">
-                              <span className="font-bold">
-                                <span className="mr-2 font-mono text-xs text-red-600">{idx + 1}</span>
-                                {s.keyword}
-                              </span>
-                              <span className="font-mono text-xs text-neutral-500">{s.badge}</span>
-                            </li>
-                          ))
+                          (() => {
+                            const maxS = Math.max(...factCheck.rhythm.searches.map((x) => x.count || 1), 1);
+                            return factCheck.rhythm.searches.map((s, idx) => {
+                              const barW = Math.max(8, Math.round(((s.count || 1) / maxS) * 100));
+                              return (
+                                <li key={s.keyword} className="space-y-1">
+                                  <div className="flex justify-between">
+                                    <span className="font-bold">
+                                      <span className="mr-2 font-mono text-xs text-red-600">{String(idx + 1).padStart(2, "0")}</span>
+                                      {s.keyword}
+                                    </span>
+                                    <span className="font-mono text-xs text-neutral-500">{s.badge}</span>
+                                  </div>
+                                  <div className="h-1 w-full bg-neutral-100">
+                                    <div className="h-full bg-neutral-900" style={{ width: `${barW}%` }} />
+                                  </div>
+                                </li>
+                              );
+                            });
+                          })()
                         ) : (
-                          <li className="text-xs text-neutral-500">검색 기록이 포함된 JSON을 올리면 표시됩니다.</li>
+                          <li className="text-xs text-neutral-500">검색 기록(search-history.json)이 포함된 Takeout ZIP을 올리면 표시됩니다.</li>
                         )}
                       </ul>
                     </div>
@@ -596,17 +717,41 @@ function UnbelievableApp() {
               })}
             </div>
 
-            {/* 5. 심화 유도: Takeout 폴더/파일 업로드 (아직 Takeout 미연결 시) */}
-            <div className="border-2 border-neutral-900 bg-neutral-50 p-6 sm:p-8">
+            {/* 4.5. 친구와 알고리즘 궁합 2인 비교 */}
+            <FriendCompareCard myScores={activeScores} initialFriendScores={initialFriendScores} />
+
+            {/* 5. 심화 유도: Takeout ZIP 통째로 드래그 또는 JSON 업로드 */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) void processTakeoutFile(file);
+              }}
+              className={`border-2 p-6 transition sm:p-8 ${
+                isDragging ? "border-red-600 bg-red-50" : "border-neutral-900 bg-neutral-50"
+              }`}
+            >
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <span className="font-mono text-xs font-bold text-red-600">NEXT STEP · DEEP DIVE</span>
                   <h3 className="mt-1 text-lg font-black">
-                    심야 시청 리듬과 '이주의 내 검색어'까지 보고 싶다면?
+                    내 '재시청 습관'과 '이주의 머릿속 실검'까지 보고 싶다면?
                   </h3>
                   <p className="mt-1 text-xs text-neutral-600">
-                    Google Takeout의 시청·검색 기록 JSON 파일을 올리면(브라우저 내 처리) 시간대별 패턴까지 모두 열립니다.
+                    압축을 풀 필요 없이 Google Takeout <strong className="text-neutral-900">.zip 파일 통째로</strong> 여기로 끌어다 놓거나 선택하세요. (브라우저 내 자동 추출 · 서버 전송 없음)
                   </p>
+                  {takeoutStatus && (
+                    <p className="mt-2 font-mono text-xs font-bold text-neutral-900">{takeoutStatus}</p>
+                  )}
+                  {takeoutError && (
+                    <p className="mt-2 font-mono text-xs font-bold text-red-600">{takeoutError}</p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {!factCheck && (
@@ -616,8 +761,13 @@ function UnbelievableApp() {
                     />
                   )}
                   <label className="cursor-pointer border border-neutral-900 bg-white px-5 py-3 text-xs font-bold hover:bg-neutral-100">
-                    Takeout JSON 올리기
-                    <input type="file" accept=".json,application/json" onChange={handleTakeoutFile} className="hidden" />
+                    Takeout ZIP / JSON 올리기
+                    <input
+                      type="file"
+                      accept=".zip,.json,application/zip,application/json"
+                      onChange={handleTakeoutFile}
+                      className="hidden"
+                    />
                   </label>
                 </div>
               </div>

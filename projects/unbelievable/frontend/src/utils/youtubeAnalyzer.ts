@@ -35,7 +35,8 @@ export interface FactCheckResult {
     nightPct: number;
     rewatchPct: number;
     badges: string[];
-    searches: { keyword: string; badge: string }[];
+    hourlyCounts?: number[];
+    searches: { keyword: string; count?: number; badge: string }[];
   };
 }
 
@@ -231,6 +232,7 @@ export function analyzeTakeoutJsonClient(items: any[], filename: string): FactCh
   let shortsCount = 0;
   let nightCount = 0;
   let timedCount = 0;
+  const hourlyCounts = Array(24).fill(0) as number[];
   const chCounts: Record<string, number> = {};
   const seenUrls = new Set<string>();
   let rewatchHits = 0;
@@ -258,7 +260,9 @@ export function analyzeTakeoutJsonClient(items: any[], filename: string): FactCh
       const dt = new Date(item.time);
       if (!Number.isNaN(dt.getTime())) {
         timedCount++;
-        if (dt.getHours() >= 0 && dt.getHours() < 6) nightCount++;
+        const h = dt.getHours();
+        hourlyCounts[h] = (hourlyCounts[h] || 0) + 1;
+        if (h >= 0 && h < 6) nightCount++;
       }
     }
   }
@@ -309,10 +313,11 @@ export function analyzeTakeoutJsonClient(items: any[], filename: string): FactCh
       nightPct,
       rewatchPct,
       badges,
+      hourlyCounts,
       searches: Object.entries(searchWords)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([keyword]) => ({ keyword, badge: "TOP" })),
+        .slice(0, 10)
+        .map(([keyword, count]) => ({ keyword, count, badge: `${count}회` })),
     },
   };
 }
