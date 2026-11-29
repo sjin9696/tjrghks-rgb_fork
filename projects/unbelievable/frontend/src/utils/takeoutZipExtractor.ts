@@ -3,8 +3,10 @@
 
 export interface ExtractedTakeoutResult {
   items: unknown[];
+  commentTexts: string[];
   watchCount: number;
   searchCount: number;
+  commentCount: number;
   matchedFiles: string[];
 }
 
@@ -104,6 +106,87 @@ async function extractEntryText(buffer: ArrayBuffer, entry: ZipEntry): Promise<s
   throw new Error(`지원하지 않는 압축 방식(${entry.compressionMethod})입니다.`);
 }
 
+function parseCsvRows(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < csvText.length; i++) {
+    const ch = csvText[i];
+    const next = csvText[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(cell);
+        cell = "";
+      } else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && next === "\n") i++;
+        row.push(cell);
+        if (row.some((c) => c.trim().length > 0)) rows.push(row);
+        row = [];
+        cell = "";
+      } else {
+        cell += ch;
+      }
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    if (row.some((c) => c.trim().length > 0)) rows.push(row);
+  }
+  return rows;
+}
+
+export function extractCommentTextsFromCsv(csvText: string): string[] {
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  let textIdx = headers.findIndex(
+    (h) =>
+      h.includes("comment text") ||
+      h === "text" ||
+      h.includes("댓글 텍스트") ||
+      h.includes("댓글 내용") ||
+      h === "내용"
+  );
+  if (textIdx === -1) {
+    textIdx = headers.length - 1;
+  }
+
+  const out: string[] = [];
+  for (let r = 1; r < rows.length; r++) {
+    const raw = (rows[r][textIdx] || "").trim();
+    if (!raw) continue;
+
+    if (raw.startsWith("{")) {
+      try {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj.text === "string" && obj.text.trim()) {
+          out.push(obj.text.trim());
+          continue;
+        }
+      } catch {
+        // 일반 문자열로 처리
+      }
+    }
+    out.push(raw);
+  }
+  return out;
+}
+
 export async function extractTakeoutFromFile(file: File): Promise<ExtractedTakeoutResult> {
   const lowerName = file.name.toLowerCase();
 
@@ -115,14 +198,32 @@ export async function extractTakeoutFromFile(file: File): Promise<ExtractedTakeo
     }
     return {
       items: parsed,
+      commentTexts: [],
       watchCount: parsed.length,
       searchCount: 0,
+      commentCount: 0,
+      matchedFiles: [file.name],
+    };
+  }
+
+  if (lowerName.endsWith(".csv")) {
+    const text = await file.text();
+    const commentTexts = extractCommentTextsFromCsv(text);
+    if (commentTexts.length === 0) {
+      throw new Error("CSV 파일에서 댓글 내용을 찾지 못했습니다.");
+    }
+    return {
+      items: [],
+      commentTexts,
+      watchCount: 0,
+      searchCount: 0,
+      commentCount: commentTexts.length,
       matchedFiles: [file.name],
     };
   }
 
   if (!lowerName.endsWith(".zip")) {
-    throw new Error("Takeout .zip 또는 .json 파일을 올려주세요.");
+    throw new Error("Takeout .zip, .json 또는 comments.csv 파일을 올려주세요.");
   }
 
   const buffer = await file.arrayBuffer();
@@ -138,17 +239,23 @@ export async function extractTakeoutFromFile(file: File): Promise<ExtractedTakeo
     return p.endsWith("/search-history.json") || p === "search-history.json";
   });
 
-  if (!watchEntry && !searchEntry) {
+  const commentEntries = entries.filter((e) => {
+    const p = e.fileName.toLowerCase();
+    return p.endsWith(".csv") && (p.includes("comments") || p.includes("댓글"));
+  });
+
+  if (!watchEntry && !searchEntry && commentEntries.length === 0) {
     const hasHtml = entries.some((e) => e.fileName.toLowerCase().endsWith("watch-history.html"));
     if (hasHtml) {
       throw new Error(
         "ZIP 안에 HTML 형식(watch-history.html)만 들어있어요. Google Takeout에서 형식을 'JSON'으로 선택해 다시 내보내 주세요."
       );
     }
-    throw new Error("ZIP 안에서 watch-history.json 파일을 찾지 못했습니다.");
+    throw new Error("ZIP 안에서 watch-history.json 또는 comments.csv 파일을 찾지 못했습니다.");
   }
 
   const merged: unknown[] = [];
+  const commentTexts: string[] = [];
   const matchedFiles: string[] = [];
   let watchCount = 0;
   let searchCount = 0;
@@ -173,10 +280,21 @@ export async function extractTakeoutFromFile(file: File): Promise<ExtractedTakeo
     }
   }
 
+  for (const ce of commentEntries) {
+    const text = await extractEntryText(buffer, ce);
+    const parsedComments = extractCommentTextsFromCsv(text);
+    if (parsedComments.length > 0) {
+      commentTexts.push(...parsedComments);
+      matchedFiles.push(ce.fileName.split("/").pop() || "comments.csv");
+    }
+  }
+
   return {
     items: merged,
+    commentTexts,
     watchCount,
     searchCount,
+    commentCount: commentTexts.length,
     matchedFiles,
   };
 }

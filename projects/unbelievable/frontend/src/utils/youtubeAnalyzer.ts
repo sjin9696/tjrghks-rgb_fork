@@ -38,6 +38,13 @@ export interface FactCheckResult {
     hourlyCounts?: number[];
     searches: { keyword: string; count?: number; badge: string }[];
   };
+  comments?: {
+    total: number;
+    avgLength: number;
+    toneLabel: string;
+    topKeywords: string[];
+    samples: string[];
+  };
 }
 
 const TOPIC_KO_MAP: Record<string, string> = {
@@ -319,5 +326,51 @@ export function analyzeTakeoutJsonClient(items: any[], filename: string): FactCh
         .slice(0, 10)
         .map(([keyword, count]) => ({ keyword, count, badge: `${count}회` })),
     },
+  };
+}
+
+
+export function analyzeCommentsList(commentTexts: string[]) {
+  if (!commentTexts.length) return undefined;
+  const total = commentTexts.length;
+  const totalLen = commentTexts.reduce((s, t) => s + t.length, 0);
+  const avgLength = Math.round(totalLen / total);
+
+  const toneLabel =
+    avgLength < 18
+      ? "짧고 굵은 리액션파"
+      : avgLength >= 40
+      ? "정성 리뷰 · 진지 소통파"
+      : "담백한 한 줄 피드백파";
+
+  const stop = new Set(["진짜", "너무", "정말", "완전", "그냥", "영상", "이거", "오늘", "ㅋㅋ", "ㅋㅋㅋ", "ㅎㅎ", "감사", "감사합니다", "보고", "하는", "있는", "the", "and", "for", "this", "that"]);
+  const wordCounts: Record<string, number> = {};
+  for (const txt of commentTexts) {
+    const tokens = txt
+      .replace(/[^0-9a-zA-Z가-힣ㄱ-ㅎㅏ-ㅣ\s]/g, " ")
+      .split(/\s+/)
+      .map((w) => w.trim().toLowerCase())
+      .filter((w) => w.length >= 2 && !stop.has(w));
+    for (const w of tokens) {
+      wordCounts[w] = (wordCounts[w] || 0) + 1;
+    }
+  }
+
+  const topKeywords = Object.entries(wordCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([w]) => w);
+
+  const samples = commentTexts
+    .filter((t) => t.length >= 4)
+    .slice(0, 3)
+    .map((t) => (t.length > 68 ? `${t.slice(0, 68)}…` : t));
+
+  return {
+    total,
+    avgLength,
+    toneLabel,
+    topKeywords,
+    samples,
   };
 }

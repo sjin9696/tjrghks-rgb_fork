@@ -6,7 +6,7 @@ import YoutubeMbtiSurvey, { SurveyScores } from "@/components/YoutubeMbtiSurvey"
 import GoogleOAuthFactCheck from "@/components/GoogleOAuthFactCheck";
 import FriendCompareCard from "@/components/FriendCompareCard";
 import { getPersonaByScores, PERSONA_CATALOG } from "@/data/personaCatalog";
-import { analyzeTakeoutJsonClient, FactCheckResult } from "@/utils/youtubeAnalyzer";
+import { analyzeCommentsList, analyzeTakeoutJsonClient, FactCheckResult } from "@/utils/youtubeAnalyzer";
 import { extractTakeoutFromFile } from "@/utils/takeoutZipExtractor";
 import { downloadReceiptPng } from "@/utils/receiptImageGenerator";
 
@@ -107,21 +107,45 @@ function UnbelievableApp() {
 
   const processTakeoutFile = async (file: File) => {
     setTakeoutError(null);
-    setTakeoutStatus("ZIP / JSON 파일을 브라우저에서 분석 중...");
+    setTakeoutStatus("ZIP / JSON / CSV 파일을 브라우저에서 분석 중...");
     try {
       const extracted = await extractTakeoutFromFile(file);
-      const analyzed = analyzeTakeoutJsonClient(extracted.items, file.name);
-      setFactCheck((prev) => {
-        if (prev?.idealVsReal?.available) {
+      const commentSummary = analyzeCommentsList(extracted.commentTexts);
+
+      if (extracted.items.length > 0) {
+        const analyzed = analyzeTakeoutJsonClient(extracted.items, file.name);
+        setFactCheck((prev) => ({
+          ...analyzed,
+          idealVsReal: prev?.idealVsReal?.available ? prev.idealVsReal : analyzed.idealVsReal,
+          comments: commentSummary || prev?.comments,
+        }));
+      } else if (commentSummary) {
+        setFactCheck((prev) => {
+          if (prev) {
+            return { ...prev, comments: commentSummary };
+          }
           return {
-            ...analyzed,
-            idealVsReal: prev.idealVsReal,
+            sourceLabel: `${file.name} (댓글 ${commentSummary.total.toLocaleString()}개 분석)`,
+            summaryTakeaway: {
+              whatAnalyzed: `업로드하신 ${file.name}의 유튜브 댓글 ${commentSummary.total.toLocaleString()}개를 분석했어요.`,
+              soWhat: `평균 댓글 길이는 ${commentSummary.avgLength}자이며 '${commentSummary.toneLabel}' 성향으로 나타났습니다.`,
+              nextAction: "아래에서 내가 자주 쓰는 댓글 키워드와 최근 작성한 댓글 문장을 확인해 보세요.",
+            },
+            scores: surveyScores,
+            highlights: {
+              topChannels: [],
+              mostWatchedCreator: { name: "댓글 기록만 업로드됨", detail: "watch-history.json을 함께 올리면 최애 채널도 열립니다." },
+              topInterests: [{ name: "댓글 활동", pct: `${commentSummary.total}개` }],
+            },
+            idealVsReal: { available: false, alignmentScore: null, gapMessage: "", breakdown: [] },
+            rhythm: { available: false, nightPct: 0, rewatchPct: 0, badges: [], searches: [] },
+            comments: commentSummary,
           };
-        }
-        return analyzed;
-      });
+        });
+      }
+
       setTakeoutStatus(
-        `✓ ${extracted.matchedFiles.join(" + ")} 추출 완료 (시청 ${extracted.watchCount.toLocaleString()}건 · 검색 ${extracted.searchCount.toLocaleString()}건)`
+        `✓ ${extracted.matchedFiles.join(" + ")} 추출 완료 (시청 ${extracted.watchCount.toLocaleString()}건 · 검색 ${extracted.searchCount.toLocaleString()}건 · 댓글 ${extracted.commentCount.toLocaleString()}개)`
       );
     } catch (err) {
       setTakeoutStatus(null);
@@ -322,9 +346,15 @@ function UnbelievableApp() {
                       </span>
                     ))}
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-4xl">{persona.emoji}</span>
-                    <h2 className="text-2xl font-black sm:text-3xl">{persona.name}</h2>
+                  <div className="flex items-center gap-4">
+                    <img
+                      src={`/characters/${persona.code}.jpg`}
+                      alt={persona.name}
+                      className="h-20 w-20 shrink-0 border border-neutral-700 object-cover sm:h-24 sm:w-24"
+                    />
+                    <div>
+                      <h2 className="text-2xl font-black sm:text-3xl">{persona.name}</h2>
+                    </div>
                   </div>
                   <p className="text-sm text-neutral-300">{persona.oneLiner}</p>
                   <p className="font-mono text-xs text-neutral-400">{persona.tags.join(" · ")}</p>
@@ -617,6 +647,45 @@ function UnbelievableApp() {
                     </div>
                   </div>
                 )}
+                {factCheck.comments && factCheck.comments.total > 0 && (
+                  <div className="border border-neutral-900 bg-white p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
+                      <div>
+                        <span className="font-mono text-[11px] font-bold text-red-600">COMMENT HABIT</span>
+                        <h4 className="mt-1 text-base font-black">내가 남긴 유튜브 댓글 발자국</h4>
+                      </div>
+                      <span className="border border-neutral-900 px-3 py-1 font-mono text-xs font-bold">
+                        총 {factCheck.comments.total.toLocaleString()}개 · 평균 {factCheck.comments.avgLength}자 · {factCheck.comments.toneLabel}
+                      </span>
+                    </div>
+                    <div className="mt-4 grid gap-4 md:grid-cols-2">
+                      <div>
+                        <p className="font-mono text-xs font-bold text-neutral-500">자주 쓰는 댓글 키워드</p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {factCheck.comments.topKeywords.length > 0 ? (
+                            factCheck.comments.topKeywords.map((kw) => (
+                              <span key={kw} className="border border-neutral-900 bg-neutral-50 px-2.5 py-1 font-mono text-xs font-bold">
+                                #{kw}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-neutral-500">키워드 추출 결과가 적습니다.</span>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="font-mono text-xs font-bold text-neutral-500">최근 댓글 기록 미리보기</p>
+                        <ul className="mt-2 space-y-1.5 text-xs text-neutral-700">
+                          {factCheck.comments.samples.map((s, idx) => (
+                            <li key={idx} className="border-l-2 border-red-600 pl-2.5">
+                              "{s}"
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -764,7 +833,7 @@ function UnbelievableApp() {
                     Takeout ZIP / JSON 올리기
                     <input
                       type="file"
-                      accept=".zip,.json,application/zip,application/json"
+                      accept=".zip,.json,.csv,application/zip,application/json,text/csv"
                       onChange={handleTakeoutFile}
                       className="hidden"
                     />
@@ -790,13 +859,18 @@ function UnbelievableApp() {
                   setFactCheck(null);
                   setPage("result");
                 }}
-                className="border border-neutral-900 bg-white p-5 text-left hover:bg-neutral-50"
+                className="flex items-center gap-4 border border-neutral-900 bg-white p-5 text-left hover:bg-neutral-50"
               >
-                <span className="font-mono text-xs font-bold text-red-600">TYPE : {p.code}</span>
-                <h3 className="mt-1 text-lg font-black">
-                  {p.emoji} {p.name}
-                </h3>
-                <p className="mt-1 text-xs text-neutral-600">{p.oneLiner}</p>
+                <img
+                  src={`/characters/${p.code}.jpg`}
+                  alt={p.name}
+                  className="h-20 w-20 shrink-0 border border-neutral-900 bg-neutral-950 object-cover"
+                />
+                <div>
+                  <span className="font-mono text-xs font-bold text-red-600">TYPE : {p.code}</span>
+                  <h3 className="mt-1 text-lg font-black">{p.name}</h3>
+                  <p className="mt-1 text-xs text-neutral-600">{p.oneLiner}</p>
+                </div>
               </button>
             ))}
           </div>
