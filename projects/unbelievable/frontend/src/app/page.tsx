@@ -19,6 +19,7 @@ function UnbelievableApp() {
   const searchParams = useSearchParams();
   const [page, setPage] = useState<PageView>("landing");
   const [surveyScores, setSurveyScores] = useState<SurveyScores>({ concentration: 65, depth: 35, intent: 60 });
+  const [oauthSynced, setOauthSynced] = useState(false);
   const [factCheck, setFactCheck] = useState<FactCheckResult | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -37,7 +38,6 @@ function UnbelievableApp() {
   const bestMatch = PERSONA_CATALOG[persona.bestMatch.code];
   const worstMatch = PERSONA_CATALOG[persona.worstMatch.code];
 
-  // 설문 vs 실제 반전 계산
   const getTwistBanner = () => {
     if (!factCheck) return null;
     const names: Record<keyof SurveyScores, string> = {
@@ -125,7 +125,7 @@ function UnbelievableApp() {
               <div className="space-y-6 lg:col-span-7">
                 <span className="inline-flex items-center gap-2 border border-neutral-900 px-2.5 py-1 font-mono text-xs font-bold">
                   <span className="h-2 w-2 bg-red-600" />
-                  YOUTUBE PERSONALITY TEST · 12 STATEMENTS
+                  YOUTUBE PERSONALITY + REAL DATA
                 </span>
                 <h1 className="text-4xl font-black leading-[1.18] tracking-tight sm:text-5xl">
                   내가 아는 나와<br />
@@ -135,22 +135,41 @@ function UnbelievableApp() {
                 <p className="border-l-4 border-neutral-900 pl-4 text-base font-medium leading-relaxed text-neutral-700">
                   "유튜브 기록은 내가 남에게 보여주고 싶은 이력서가 아니라, 아무도 안 볼 때 내가 시간을 쓴 가장 솔직한 일기장이다."
                 </p>
-                <div className="flex flex-wrap items-center gap-4 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setPage("survey")}
-                    className="border border-neutral-900 bg-neutral-900 px-7 py-4 text-sm font-black text-white hover:bg-neutral-800 transition"
-                  >
-                    유튜브 성향 테스트 시작하기 (12문항) →
-                  </button>
-                  <span className="font-mono text-xs text-neutral-500">약 1분 소요 · 회원가입 없음</span>
+
+                {/* 시작 시 Google 로그인 우선 유도 + 비로그인 설문 우회 병행 */}
+                <div className="space-y-3 pt-2">
+                  <GoogleOAuthFactCheck
+                    label="Google 로그인하고 통합 분석 시작하기 →"
+                    className="border border-neutral-900 bg-neutral-900 px-7 py-4 text-sm font-black text-white shadow-[4px_4px_0px_#dc2626] hover:bg-neutral-800 transition sm:text-base"
+                    onAuthStart={() => {
+                      setOauthSynced(true);
+                      setFactCheck(null);
+                      setPage("survey");
+                    }}
+                    onComplete={(res) => {
+                      setFactCheck(res);
+                    }}
+                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOauthSynced(false);
+                        setFactCheck(null);
+                        setPage("survey");
+                      }}
+                      className="font-mono text-xs font-bold text-neutral-600 underline hover:text-neutral-950"
+                    >
+                      로그인 없이 12문항 설문만 먼저 해보기 →
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <div className="lg:col-span-5">
                 <div className="relative border-2 border-neutral-900 bg-white p-6 shadow-[4px_4px_0px_#111111]">
                   <div className="absolute -top-3 right-5 rotate-[-4deg] border-2 border-red-600 bg-white px-2.5 py-0.5 font-mono text-[11px] font-black text-red-600">
-                    FACT CHECKED
+                    INTEGRATED REPORT
                   </div>
                   <div className="flex items-center justify-between border-b border-neutral-200 pb-3 font-mono text-xs">
                     <span className="text-neutral-500">SAMPLE RECEIPT</span>
@@ -159,7 +178,7 @@ function UnbelievableApp() {
                   <div className="mt-4 flex items-center gap-3">
                     <span className="text-3xl">🌀</span>
                     <div>
-                      <p className="text-xs font-bold text-red-600">9문항 테스트 + 실제 기록 팩트체크</p>
+                      <p className="text-xs font-bold text-red-600">구독·좋아요·설문 통합 진단</p>
                       <h2 className="text-xl font-black">취향 저격 쇼츠 무한 루프러</h2>
                     </div>
                   </div>
@@ -174,7 +193,7 @@ function UnbelievableApp() {
                     </div>
                   </div>
                   <p className="mt-4 text-xs text-neutral-600">
-                    "먼저 12문항 테스트로 내 유형을 찾고, Google 로그인으로 실제 기록을 팩트체크해 보세요."
+                    "Google 로그인 후 12문항 설문을 마치면 통합 결과지가 한 번에 열립니다."
                   </p>
                 </div>
               </div>
@@ -182,52 +201,66 @@ function UnbelievableApp() {
 
             <div className="grid divide-y divide-neutral-200 border-t border-neutral-200 md:grid-cols-3 md:divide-x md:divide-y-0">
               <div className="py-6 md:pr-6">
-                <span className="font-mono text-xs font-bold text-red-600">STEP 01 · 1분</span>
-                <p className="mt-1 font-bold">12개 6단계 동의 척도 테스트</p>
-                <p className="mt-1 text-xs text-neutral-600">MBTI처럼 6단계 강도로 내 취향·호흡·주도권을 정밀 측정합니다.</p>
+                <span className="font-mono text-xs font-bold text-red-600">STEP 01 · 시작</span>
+                <p className="mt-1 font-bold">Google 로그인 &amp; 백그라운드 수집</p>
+                <p className="mt-1 text-xs text-neutral-600">구독 채널·좋아요·재생목록 데이터를 설문하는 동안 미리 불러옵니다.</p>
               </div>
               <div className="py-6 md:px-6">
-                <span className="font-mono text-xs font-bold">STEP 02 · 즉시</span>
-                <p className="mt-1 font-bold">8유형 캐릭터 &amp; 궁합 결과지</p>
-                <p className="mt-1 text-xs text-neutral-600">생활 습관 관찰문, 3지표 스펙트럼, 환상의 짝꿍·상극 유형을 확인합니다.</p>
+                <span className="font-mono text-xs font-bold">STEP 02 · 1분</span>
+                <p className="mt-1 font-bold">12문항 MBTI 성향 테스트</p>
+                <p className="mt-1 text-xs text-neutral-600">6단계 동의 척도로 내가 생각하는 내 유튜브 습관을 측정합니다.</p>
               </div>
               <div className="py-6 md:pl-6">
-                <span className="font-mono text-xs font-bold">STEP 03 · 선택</span>
-                <p className="mt-1 font-bold">Google 로그인 / Takeout 팩트체크</p>
-                <p className="mt-1 text-xs text-neutral-600">구독 vs 실제 소비 비교, 최애 채널, 심야 리듬까지 한눈에 봅니다.</p>
+                <span className="font-mono text-xs font-bold">STEP 03 · 통합 + 심화</span>
+                <p className="mt-1 font-bold">통합 반전 리포트 &amp; Takeout</p>
+                <p className="mt-1 text-xs text-neutral-600">설문 vs 실제 비교를 바로 보고, 원할 때 Takeout 파일로 심야 리듬까지 엽니다.</p>
               </div>
             </div>
           </div>
         )}
 
         {page === "survey" && (
-          <YoutubeMbtiSurvey
-            onComplete={(scores) => {
-              setSurveyScores(scores);
-              setFactCheck(null);
-              setPage("result");
-            }}
-          />
+          <div className="space-y-4">
+            {oauthSynced && (
+              <div className="mx-auto flex max-w-2xl items-center justify-between border border-neutral-900 bg-neutral-50 px-4 py-2.5 font-mono text-xs">
+                <span className="font-bold text-neutral-900">
+                  {factCheck ? "✓ 유튜브 구독·좋아요·재생목록 수집 완료" : "● 백그라운드에서 유튜브 데이터 수집 중..."}
+                </span>
+                <span className="text-neutral-500">설문 끝나면 바로 통합됩니다</span>
+              </div>
+            )}
+            <YoutubeMbtiSurvey
+              onComplete={(scores) => {
+                setSurveyScores(scores);
+                setPage("result");
+              }}
+            />
+          </div>
         )}
 
         {page === "result" && (
           <div className="space-y-6">
             <div className="flex items-center justify-between border-b-2 border-neutral-900 pb-4">
               <div>
-                <span className="font-mono text-xs font-bold text-red-600">ANALYSIS RESULT</span>
-                <h2 className="mt-1 text-2xl font-black">내 유튜브 성향 결과지</h2>
+                <span className="font-mono text-xs font-bold text-red-600">INTEGRATED RESULT</span>
+                <h2 className="mt-1 text-2xl font-black">내 유튜브 알고리즘 통합 리포트</h2>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  setFactCheck(null);
                   setPage("survey");
                 }}
                 className="border border-neutral-900 px-4 py-2 text-xs font-bold hover:bg-neutral-100"
               >
-                테스트 다시 하기
+                설문 다시 하기
               </button>
             </div>
+
+            {oauthSynced && !factCheck && (
+              <div className="border border-neutral-900 bg-neutral-50 p-4 font-mono text-xs font-bold text-neutral-800">
+                유튜브 구독·좋아요 데이터를 마무리 분석하고 있어요... 잠시만 기다리면 아래에 통합 비교가 열립니다.
+              </div>
+            )}
 
             {/* 1. 캐릭터 공유 카드 */}
             <div className="border-2 border-neutral-900 bg-neutral-950 p-6 text-white shadow-[4px_4px_0px_#111111] sm:p-8">
@@ -238,7 +271,7 @@ function UnbelievableApp() {
                       TYPE : {persona.code}
                     </span>
                     <span className="border border-red-500 bg-red-600/20 px-2.5 py-1 font-bold text-red-400">
-                      {factCheck ? "실제 데이터 팩트체크 반영" : "12문항 성향 테스트 결과"}
+                      {factCheck ? "설문 + 실제 데이터 통합 분석" : "12문항 성향 테스트 결과"}
                     </span>
                     {factCheck?.rhythm.badges.map((b) => (
                       <span key={b} className="border border-neutral-600 px-2.5 py-1 font-bold text-neutral-200">
@@ -272,7 +305,201 @@ function UnbelievableApp() {
               )}
             </div>
 
-            {/* 2. 생활 습관 관찰문 + 궁합 + 한 스푼 팁 */}
+            {/* 2. 설문 vs 실제 3축 나란히 비교 + 결론 요약 (데이터 연결 시 즉시 표시) */}
+            {factCheck && (
+              <div className="space-y-6">
+                <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
+                  <div className="border-b border-neutral-200 pb-3">
+                    <span className="font-mono text-xs font-bold text-red-600">SURVEY VS ACTUAL · 설문과 실제 습관 비교</span>
+                    <h4 className="mt-1 text-base font-black">내가 생각한 나(설문) vs 실제 유튜브 흔적(팩트)</h4>
+                  </div>
+                  <div className="mt-5 grid gap-5 md:grid-cols-3">
+                    {METRIC_META.map((m) => {
+                      const expected = Math.round(surveyScores[m.key]);
+                      const actual = Math.round(factCheck.scores[m.key]);
+                      const diff = actual - expected;
+                      const absDiff = Math.abs(diff);
+                      const diffLabel =
+                        absDiff < 10
+                          ? "거의 일치"
+                          : diff > 0
+                          ? `+${diff}점 더 ${m.right}`
+                          : `${diff}점 더 ${m.left}`;
+                      return (
+                        <div key={m.key} className="space-y-3 border border-neutral-200 bg-neutral-50 p-4">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-xs font-bold text-neutral-700">{m.label}</span>
+                            <span className={`font-mono text-[11px] font-bold ${absDiff >= 15 ? "text-red-600" : "text-neutral-600"}`}>
+                              {diffLabel}
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-neutral-500">설문 (예상)</span>
+                              <span className="font-mono font-bold text-neutral-700">{expected}점</span>
+                            </div>
+                            <div className="h-2 w-full bg-neutral-200">
+                              <div className="h-full bg-neutral-400" style={{ width: `${Math.min(100, expected)}%` }} />
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-neutral-950">실제 (팩트)</span>
+                              <span className="font-mono font-bold text-red-600">{actual}점</span>
+                            </div>
+                            <div className="h-2 w-full bg-neutral-200">
+                              <div className="h-full bg-neutral-950" style={{ width: `${Math.min(100, actual)}%` }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
+                    <span className="font-mono text-xs font-bold text-red-600">INSIGHT SUMMARY · 그래서 이게 무슨 뜻인가요?</span>
+                    <span className="font-mono text-xs font-bold text-neutral-500">{factCheck.sourceLabel}</span>
+                  </div>
+                  <div className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-800">
+                    <p><strong className="font-bold text-neutral-950">1. 무엇을 분석했나요?</strong> {factCheck.summaryTakeaway.whatAnalyzed}</p>
+                    <p><strong className="font-bold text-neutral-950">2. 내 알고리즘 상태는?</strong> {factCheck.summaryTakeaway.soWhat}</p>
+                    <p className="border-t border-neutral-200 pt-3"><strong className="font-bold text-red-600">3. 이렇게 활용해 보세요:</strong> {factCheck.summaryTakeaway.nextAction}</p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div className="border border-neutral-900 bg-white p-5">
+                    <span className="font-mono text-[11px] font-bold text-red-600">TOP CHANNELS</span>
+                    <h4 className="mt-1 text-base font-black">가장 많이 반응한 채널</h4>
+                    <ul className="mt-3 space-y-2 text-sm">
+                      {factCheck.highlights.topChannels.map((c, idx) => (
+                        <li key={c.name} className="flex justify-between border-b border-neutral-100 pb-1 last:border-b-0">
+                          <span className="font-bold">
+                            <span className="mr-2 font-mono text-xs text-neutral-400">0{idx + 1}</span>
+                            {c.name}
+                          </span>
+                          <span className="font-mono text-xs font-bold">{c.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="border border-neutral-900 bg-white p-5">
+                    <span className="font-mono text-[11px] font-bold text-neutral-500">MOST WATCHED</span>
+                    <h4 className="mt-1 text-base font-black">최애 크리에이터</h4>
+                    <p className="mt-3 text-xl font-black">{factCheck.highlights.mostWatchedCreator.name}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                      {factCheck.highlights.mostWatchedCreator.detail}
+                    </p>
+                  </div>
+                  <div className="border border-neutral-900 bg-white p-5">
+                    <span className="font-mono text-[11px] font-bold text-neutral-500">TOP INTERESTS</span>
+                    <h4 className="mt-1 text-base font-black">내 관심사가 가장 많은 분야</h4>
+                    <ul className="mt-3 space-y-2 text-sm">
+                      {factCheck.highlights.topInterests.map((t) => (
+                        <li key={t.name} className="flex justify-between border-b border-neutral-100 pb-1 last:border-b-0">
+                          <span className="font-bold">{t.name}</span>
+                          <span className="font-mono text-xs font-bold text-red-600">{t.pct}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {factCheck.idealVsReal.available && factCheck.idealVsReal.breakdown.length > 0 && (
+                  <div className="border border-neutral-900 bg-white p-6">
+                    <div className="flex flex-col justify-between gap-3 border-b border-neutral-200 pb-4 sm:flex-row sm:items-center">
+                      <div>
+                        <h4 className="text-base font-black">분야별 구독(이상) vs 실제 좋아요(현실)</h4>
+                        <p className="mt-1 text-sm text-neutral-700">{factCheck.idealVsReal.gapMessage}</p>
+                      </div>
+                      {factCheck.idealVsReal.alignmentScore !== null && (
+                        <span className="shrink-0 border border-neutral-900 px-3 py-1 font-mono text-xs font-bold">
+                          일치도 {factCheck.idealVsReal.alignmentScore}%
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-4 flex gap-6 text-xs font-bold text-neutral-600">
+                      <span className="inline-flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 bg-neutral-300" />
+                        구독 비율 (이상)
+                      </span>
+                      <span className="inline-flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 bg-neutral-900" />
+                        실제 좋아요 비율 (현실)
+                      </span>
+                    </div>
+                    <div className="mt-5 space-y-4">
+                      {factCheck.idealVsReal.breakdown.map((item) => {
+                        const sign = item.diff_pct > 0 ? "+" : "";
+                        return (
+                          <div key={item.topic} className="space-y-1.5">
+                            <div className="flex justify-between text-sm">
+                              <span className="font-bold">{item.topic}</span>
+                              <span className={`font-mono text-xs font-bold ${item.diff_pct > 5 ? "text-red-600" : "text-neutral-500"}`}>
+                                {sign}
+                                {item.diff_pct}%p
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <div className="h-2 flex-1 bg-neutral-100">
+                                <div className="h-full bg-neutral-300" style={{ width: `${Math.min(100, item.subscription_pct)}%` }} />
+                              </div>
+                              <span className="w-12 text-right font-mono text-xs text-neutral-500">{item.subscription_pct}%</span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <div className="h-2 flex-1 bg-neutral-100">
+                                <div className="h-full bg-neutral-900" style={{ width: `${Math.min(100, item.consumption_pct)}%` }} />
+                              </div>
+                              <span className="w-12 text-right font-mono text-xs font-bold">{item.consumption_pct}%</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {factCheck.rhythm.available && (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="border border-neutral-900 bg-white p-6">
+                      <h4 className="text-base font-black">심야 시청 · 재시청 리듬</h4>
+                      <div className="mt-4 grid grid-cols-2 divide-x divide-neutral-200 border border-neutral-200">
+                        <div className="p-4">
+                          <p className="text-xs text-neutral-500">심야 시청 (00~06시)</p>
+                          <p className="mt-1 font-mono text-2xl font-bold">{factCheck.rhythm.nightPct}%</p>
+                        </div>
+                        <div className="p-4">
+                          <p className="text-xs text-neutral-500">재시청 비율</p>
+                          <p className="mt-1 font-mono text-2xl font-bold text-red-600">{factCheck.rhythm.rewatchPct}%</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="border border-neutral-900 bg-white p-6">
+                      <h4 className="border-b border-neutral-200 pb-3 text-base font-black">이주의 내 머릿속 실검</h4>
+                      <ul className="mt-3 space-y-2 text-sm">
+                        {factCheck.rhythm.searches.length > 0 ? (
+                          factCheck.rhythm.searches.map((s, idx) => (
+                            <li key={s.keyword} className="flex justify-between">
+                              <span className="font-bold">
+                                <span className="mr-2 font-mono text-xs text-red-600">{idx + 1}</span>
+                                {s.keyword}
+                              </span>
+                              <span className="font-mono text-xs text-neutral-500">{s.badge}</span>
+                            </li>
+                          ))
+                        ) : (
+                          <li className="text-xs text-neutral-500">검색 기록이 포함된 JSON을 올리면 표시됩니다.</li>
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3. 생활 습관 관찰문 + 궁합 */}
             <div className="grid gap-5 lg:grid-cols-12">
               <div className="border border-neutral-900 bg-white p-6 lg:col-span-7">
                 <span className="font-mono text-xs font-bold text-red-600">REAL HABITS</span>
@@ -334,19 +561,11 @@ function UnbelievableApp() {
               </div>
             </div>
 
-            {/* 3. 범용 3지표 스펙트럼 바 */}
+            {/* 4. 범용 3지표 스펙트럼 바 */}
             <div className="grid gap-5 md:grid-cols-3">
               {METRIC_META.map((m) => {
                 const val = Math.round(activeScores[m.key]);
                 const clamped = Math.max(4, Math.min(96, val));
-                const desc =
-                  val >= 65
-                    ? `${m.right} 성향이 아주 뚜렷하게 나타났어요.`
-                    : val <= 35
-                    ? `${m.left} 성향이 아주 뚜렷하게 나타났어요.`
-                    : val >= 50
-                    ? `약간 ${m.right} 쪽으로 기울어 있어요.`
-                    : `약간 ${m.left} 쪽으로 기울어 있어요.`;
                 return (
                   <div key={m.key} className="flex flex-col justify-between border border-neutral-900 bg-white p-6">
                     <div>
@@ -372,227 +591,36 @@ function UnbelievableApp() {
                         </div>
                       </div>
                     </div>
-                    <p className="mt-4 border-t border-neutral-200 pt-3 text-xs leading-relaxed text-neutral-700">{desc}</p>
                   </div>
                 );
               })}
             </div>
 
-            {/* 4. 실제 유튜브 기록 팩트체크 */}
+            {/* 5. 심화 유도: Takeout 폴더/파일 업로드 (아직 Takeout 미연결 시) */}
             <div className="border-2 border-neutral-900 bg-neutral-50 p-6 sm:p-8">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                  <span className="font-mono text-xs font-bold text-red-600">OPTIONAL FACT-CHECK</span>
-                  <h3 className="mt-1 text-lg font-black">실제 유튜브 기록으로 팩트체크해 보기</h3>
+                  <span className="font-mono text-xs font-bold text-red-600">NEXT STEP · DEEP DIVE</span>
+                  <h3 className="mt-1 text-lg font-black">
+                    심야 시청 리듬과 '이주의 내 검색어'까지 보고 싶다면?
+                  </h3>
                   <p className="mt-1 text-xs text-neutral-600">
-                    Google 로그인으로 구독·좋아요를 비교하거나, Takeout JSON으로 심야 리듬과 검색어까지 확인할 수 있어요.
+                    Google Takeout의 시청·검색 기록 JSON 파일을 올리면(브라우저 내 처리) 시간대별 패턴까지 모두 열립니다.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <GoogleOAuthFactCheck onComplete={(res) => setFactCheck(res)} />
-                  <label className="cursor-pointer border border-neutral-900 bg-white px-4 py-2.5 text-xs font-bold hover:bg-neutral-100">
+                  {!factCheck && (
+                    <GoogleOAuthFactCheck
+                      label="Google 로그인 연결"
+                      onComplete={(res) => setFactCheck(res)}
+                    />
+                  )}
+                  <label className="cursor-pointer border border-neutral-900 bg-white px-5 py-3 text-xs font-bold hover:bg-neutral-100">
                     Takeout JSON 올리기
                     <input type="file" accept=".json,application/json" onChange={handleTakeoutFile} className="hidden" />
                   </label>
                 </div>
               </div>
-
-              {factCheck && (
-                <div className="mt-6 space-y-6 border-t border-neutral-300 pt-6">
-                  {/* 설문(예상) vs 실제(팩트) 3축 나란히 비교 카드 */}
-                  <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
-                    <div className="border-b border-neutral-200 pb-3">
-                      <span className="font-mono text-xs font-bold text-red-600">SURVEY VS ACTUAL · 설문과 실제 습관 비교</span>
-                      <h4 className="mt-1 text-base font-black">내가 생각한 나(설문) vs 실제 유튜브 흔적(팩트)</h4>
-                    </div>
-                    <div className="mt-5 grid gap-5 md:grid-cols-3">
-                      {METRIC_META.map((m) => {
-                        const expected = Math.round(surveyScores[m.key]);
-                        const actual = Math.round(factCheck.scores[m.key]);
-                        const diff = actual - expected;
-                        const absDiff = Math.abs(diff);
-                        const diffLabel =
-                          absDiff < 10
-                            ? "거의 일치"
-                            : diff > 0
-                            ? `+${diff}점 더 ${m.right}`
-                            : `${diff}점 더 ${m.left}`;
-                        return (
-                          <div key={m.key} className="space-y-3 border border-neutral-200 bg-neutral-50 p-4">
-                            <div className="flex items-center justify-between">
-                              <span className="font-mono text-xs font-bold text-neutral-700">{m.label}</span>
-                              <span className={`font-mono text-[11px] font-bold ${absDiff >= 15 ? "text-red-600" : "text-neutral-600"}`}>
-                                {diffLabel}
-                              </span>
-                            </div>
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="text-neutral-500">설문 (예상)</span>
-                                <span className="font-mono font-bold text-neutral-700">{expected}점</span>
-                              </div>
-                              <div className="h-2 w-full bg-neutral-200">
-                                <div className="h-full bg-neutral-400" style={{ width: `${Math.min(100, expected)}%` }} />
-                              </div>
-                            </div>
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-neutral-950">실제 (팩트)</span>
-                                <span className="font-mono font-bold text-red-600">{actual}점</span>
-                              </div>
-                              <div className="h-2 w-full bg-neutral-200">
-                                <div className="h-full bg-neutral-950" style={{ width: `${Math.min(100, actual)}%` }} />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="border-2 border-neutral-900 bg-white p-5 sm:p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
-                      <span className="font-mono text-xs font-bold text-red-600">INSIGHT SUMMARY · 그래서 이게 무슨 뜻인가요?</span>
-                      <span className="font-mono text-xs font-bold text-neutral-500">{factCheck.sourceLabel}</span>
-                    </div>
-                    <div className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-800">
-                      <p><strong className="font-bold text-neutral-950">1. 무엇을 분석했나요?</strong> {factCheck.summaryTakeaway.whatAnalyzed}</p>
-                      <p><strong className="font-bold text-neutral-950">2. 내 알고리즘 상태는?</strong> {factCheck.summaryTakeaway.soWhat}</p>
-                      <p className="border-t border-neutral-200 pt-3"><strong className="font-bold text-red-600">3. 이렇게 활용해 보세요:</strong> {factCheck.summaryTakeaway.nextAction}</p>
-                    </div>
-                  </div>
-
-                  {/* 최다 방문 채널 / 최애 크리에이터 / 주요 관심사 */}
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <div className="border border-neutral-900 bg-white p-5">
-                      <span className="font-mono text-[11px] font-bold text-red-600">TOP CHANNELS</span>
-                      <h4 className="mt-1 text-base font-black">가장 많이 반응한 채널</h4>
-                      <ul className="mt-3 space-y-2 text-sm">
-                        {factCheck.highlights.topChannels.map((c, idx) => (
-                          <li key={c.name} className="flex justify-between border-b border-neutral-100 pb-1 last:border-b-0">
-                            <span className="font-bold">
-                              <span className="mr-2 font-mono text-xs text-neutral-400">0{idx + 1}</span>
-                              {c.name}
-                            </span>
-                            <span className="font-mono text-xs font-bold">{c.count}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="border border-neutral-900 bg-white p-5">
-                      <span className="font-mono text-[11px] font-bold text-neutral-500">MOST WATCHED</span>
-                      <h4 className="mt-1 text-base font-black">최애 크리에이터</h4>
-                      <p className="mt-3 text-xl font-black">{factCheck.highlights.mostWatchedCreator.name}</p>
-                      <p className="mt-2 text-xs leading-relaxed text-neutral-600">
-                        {factCheck.highlights.mostWatchedCreator.detail}
-                      </p>
-                    </div>
-                    <div className="border border-neutral-900 bg-white p-5">
-                      <span className="font-mono text-[11px] font-bold text-neutral-500">TOP INTERESTS</span>
-                      <h4 className="mt-1 text-base font-black">내 관심사가 가장 많은 분야</h4>
-                      <ul className="mt-3 space-y-2 text-sm">
-                        {factCheck.highlights.topInterests.map((t) => (
-                          <li key={t.name} className="flex justify-between border-b border-neutral-100 pb-1 last:border-b-0">
-                            <span className="font-bold">{t.name}</span>
-                            <span className="font-mono text-xs font-bold text-red-600">{t.pct}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-
-                  {/* 분야별 구독(이상) vs 실제 소비(현실) 이중 막대 */}
-                  {factCheck.idealVsReal.available && factCheck.idealVsReal.breakdown.length > 0 && (
-                    <div className="border border-neutral-900 bg-white p-6">
-                      <div className="flex flex-col justify-between gap-3 border-b border-neutral-200 pb-4 sm:flex-row sm:items-center">
-                        <div>
-                          <h4 className="text-base font-black">분야별 구독(이상) vs 실제 좋아요(현실)</h4>
-                          <p className="mt-1 text-sm text-neutral-700">{factCheck.idealVsReal.gapMessage}</p>
-                        </div>
-                        {factCheck.idealVsReal.alignmentScore !== null && (
-                          <span className="shrink-0 border border-neutral-900 px-3 py-1 font-mono text-xs font-bold">
-                            일치도 {factCheck.idealVsReal.alignmentScore}%
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-4 flex gap-6 text-xs font-bold text-neutral-600">
-                        <span className="inline-flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 bg-neutral-300" />
-                          구독 비율 (이상)
-                        </span>
-                        <span className="inline-flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 bg-neutral-900" />
-                          실제 좋아요 비율 (현실)
-                        </span>
-                      </div>
-                      <div className="mt-5 space-y-4">
-                        {factCheck.idealVsReal.breakdown.map((item) => {
-                          const sign = item.diff_pct > 0 ? "+" : "";
-                          return (
-                            <div key={item.topic} className="space-y-1.5">
-                              <div className="flex justify-between text-sm">
-                                <span className="font-bold">{item.topic}</span>
-                                <span className={`font-mono text-xs font-bold ${item.diff_pct > 5 ? "text-red-600" : "text-neutral-500"}`}>
-                                  {sign}
-                                  {item.diff_pct}%p
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-3">
-                                <div className="h-2 flex-1 bg-neutral-100">
-                                  <div className="h-full bg-neutral-300" style={{ width: `${Math.min(100, item.subscription_pct)}%` }} />
-                                </div>
-                                <span className="w-12 text-right font-mono text-xs text-neutral-500">{item.subscription_pct}%</span>
-                              </div>
-                              <div className="flex items-center gap-3">
-                                <div className="h-2 flex-1 bg-neutral-100">
-                                  <div className="h-full bg-neutral-900" style={{ width: `${Math.min(100, item.consumption_pct)}%` }} />
-                                </div>
-                                <span className="w-12 text-right font-mono text-xs font-bold">{item.consumption_pct}%</span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Takeout 리듬 & 이주의 검색어 */}
-                  {factCheck.rhythm.available && (
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <div className="border border-neutral-900 bg-white p-6">
-                        <h4 className="text-base font-black">심야 시청 · 재시청 리듬</h4>
-                        <div className="mt-4 grid grid-cols-2 divide-x divide-neutral-200 border border-neutral-200">
-                          <div className="p-4">
-                            <p className="text-xs text-neutral-500">심야 시청 (00~06시)</p>
-                            <p className="mt-1 font-mono text-2xl font-bold">{factCheck.rhythm.nightPct}%</p>
-                          </div>
-                          <div className="p-4">
-                            <p className="text-xs text-neutral-500">재시청 비율</p>
-                            <p className="mt-1 font-mono text-2xl font-bold text-red-600">{factCheck.rhythm.rewatchPct}%</p>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="border border-neutral-900 bg-white p-6">
-                        <h4 className="border-b border-neutral-200 pb-3 text-base font-black">이주의 내 머릿속 실검</h4>
-                        <ul className="mt-3 space-y-2 text-sm">
-                          {factCheck.rhythm.searches.length > 0 ? (
-                            factCheck.rhythm.searches.map((s, idx) => (
-                              <li key={s.keyword} className="flex justify-between">
-                                <span className="font-bold">
-                                  <span className="mr-2 font-mono text-xs text-red-600">{idx + 1}</span>
-                                  {s.keyword}
-                                </span>
-                                <span className="font-mono text-xs text-neutral-500">{s.badge}</span>
-                              </li>
-                            ))
-                          ) : (
-                            <li className="text-xs text-neutral-500">검색 기록이 포함된 JSON을 올리면 표시됩니다.</li>
-                          )}
-                        </ul>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         )}

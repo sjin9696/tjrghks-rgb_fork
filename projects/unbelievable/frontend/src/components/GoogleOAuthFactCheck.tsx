@@ -18,8 +18,14 @@ function isShortDuration(isoDuration?: string): boolean {
 }
 
 export default function GoogleOAuthFactCheck({
+  label = "Google 로그인으로 통합 분석 시작 →",
+  className,
+  onAuthStart,
   onComplete,
 }: {
+  label?: string;
+  className?: string;
+  onAuthStart?: () => void;
   onComplete: (result: FactCheckResult) => void;
 }) {
   const [loading, setLoading] = useState(false);
@@ -41,11 +47,13 @@ export default function GoogleOAuthFactCheck({
           setError("Google 로그인 승인이 취소되었거나 실패했어요.");
           return;
         }
+
+        // 권한 승인 즉시 설문 화면으로 전환하고, 데이터는 백그라운드에서 수집
+        onAuthStart?.();
         setLoading(true);
+
         try {
           const headers = { Authorization: `Bearer ${tokenResponse.access_token}` };
-
-          // 1. 구독, 좋아요, 내 재생목록 동시 조회
           const [subRes, likeRes, plRes] = await Promise.all([
             fetch("https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=50", { headers }),
             fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,topicDetails&myRating=like&maxResults=50", { headers }),
@@ -56,7 +64,6 @@ export default function GoogleOAuthFactCheck({
           const likeJson = await likeRes.json();
           const plJson = await plRes.json();
 
-          // 2. 구독 채널 topicDetails 일괄 조회
           const channelIds = (subJson.items || [])
             .map((s: any) => s?.snippet?.resourceId?.channelId)
             .filter(Boolean)
@@ -72,7 +79,6 @@ export default function GoogleOAuthFactCheck({
             }
           }
 
-          // 3. 상위 재생목록 최대 2개에서 영상 ID 추출 -> topicDetails/길이 조회
           const playlistItems = plJson.items || [];
           const topPlaylists = playlistItems.slice(0, 2);
           const plVideoIds: string[] = [];
@@ -127,6 +133,7 @@ export default function GoogleOAuthFactCheck({
         }
       },
     });
+
     tokenClient.requestAccessToken();
   };
 
@@ -138,9 +145,12 @@ export default function GoogleOAuthFactCheck({
           type="button"
           onClick={handleLogin}
           disabled={loading}
-          className="border border-neutral-900 bg-neutral-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-neutral-800 disabled:opacity-50 transition"
+          className={
+            className ||
+            "border border-neutral-900 bg-neutral-900 px-6 py-3.5 text-sm font-black text-white hover:bg-neutral-800 disabled:opacity-50 transition"
+          }
         >
-          {loading ? "구독·좋아요·재생목록 분석 중..." : "Google 로그인으로 팩트체크"}
+          {loading ? "유튜브 데이터 불러오는 중..." : label}
         </button>
         {error && <p className="text-xs font-medium text-red-600">{error}</p>}
       </div>
